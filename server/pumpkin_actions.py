@@ -44,7 +44,7 @@ class PumpkinActions(TankActions):
     def update(self,now):
         packets=[]
         while self.e_next_charge and self.e_next_charge<=now:
-            self.e_count=min(2,self.e_count+1);self.e_next_charge=self.e_next_charge+self.skill_cooldown(8000) if self.e_count<2 else 0
+            self.e_count=min(2,self.e_count+1);self.e_next_charge=self.e_next_charge+self.skill_cooldown(8000, recharge_slot=1) if self.e_count<2 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -190,7 +190,7 @@ class PumpkinActions(TankActions):
         if slot==0:return self.shoot(327100,start,dest,now,power,school='energy',basic=True)+[self._cooldown(0)]
         if slot==1:
             self.e_count-=1
-            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(8000)
+            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(8000, recharge_slot=1)
             return self.shoot(327201,start,dest,now,0,school='energy',power=power,through_walls=True,fixed_destination=True)+[self._cooldown(1)]
         if slot==2:
             self.ready=dict(slot=2,skill=327301,dest=dest,power=power,stats=self._summon_stats(now))

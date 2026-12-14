@@ -12,6 +12,8 @@ BORROW_KEYS = ('iAttack','iEgAtk','iArmor','iEgArmor')
 
 
 class GrootActions(TankActions):
+    balance_phases = {10: ('aura',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.passive_ready_at = 0
@@ -94,19 +96,21 @@ class GrootActions(TankActions):
             if self.alive and generation==self.generation and self.buff_versions.get(416102)==version:
                 return self.restore_hp(self.max_hp*D('.02'),now)
             return []
-        if kind=='drain_tick':
+        if kind in ('drain_tick','drain_end'):
             cast, = data
             if self.drain is not cast or not self.alive or cast['generation']!=self.generation:
                 return []
-            pos = self.position_at(now)
-            packets = [scene(skills=(self._skill_event(416411,pos,pos,self.id),))]
-            for target in list(self.arena.actors.values()):
-                if target.alive and target.camp!=self.camp and math.dist(pos,target.position_at(now))<=192:
-                    hit,lost = self.damage(cast['power']*D('.42'),now,target=target,school='energy')
-                    packets.extend(hit)
-                    if lost:
-                        packets.extend(self._borrow(target,now))
-                        packets.extend(self.restore_hp(cast['power']*D('.26'),now))
+            packets = []
+            if kind=='drain_tick':
+                pos = self.position_at(now)
+                packets.append(scene(skills=(self._skill_event(416411,pos,pos,self.id),)))
+                for target in list(self.arena.actors.values()):
+                    if target.alive and target.camp!=self.camp and math.dist(pos,target.position_at(now))<=192:
+                        hit,lost = self.damage(cast['power']*D('.42'),now,target=target,school='energy')
+                        packets.extend(hit)
+                        if lost:
+                            packets.extend(self._borrow(target,now))
+                            packets.extend(self.restore_hp(cast['power']*D('.26'),now))
             if now==cast['end']:
                 self.drain = None
                 packets.extend(self.remove_buff(416403,now))
@@ -226,10 +230,14 @@ class GrootActions(TankActions):
             self._queue(now+1000,'field_open',ident)
             packets = [scene(skills=(self._skill_event(416301,start,dest),)),packet]
         else:
-            self.drain = dict(power=power,end=now+5000,generation=self.generation)
+            duration = self._phase_duration('aura',5000)
+            self.drain = dict(power=power,end=now+duration,generation=self.generation)
+            self.cooldowns[10] = self.drain['end']
             packets = [scene(skills=(self._skill_event(416401,start,start,self.id),))]
             for template in (416401,416402,416403):
-                packets.extend(self._buff(template,now))
-            for offset in range(500,5001,500):
+                packets.extend(self._aura_buff(template,now))
+            for offset in range(500,duration+1,500):
                 self._queue(now+offset,'drain_tick',self.drain)
+            if duration%500:
+                self._queue(self.drain['end'],'drain_end',self.drain)
         return packets+[self._cooldown(slot)]

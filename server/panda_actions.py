@@ -13,6 +13,8 @@ SLOTS = {0:301100, 1:301201, 2:301301, 10:301401}
 
 
 class PandaActions(TankActions):
+    balance_phases = {1: ('windup',), 2: ('windup', 'aura'), 10: ('dash',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.skills = {i:table_row('SkillTemplate_table.xml',nId=i) for i in SLOTS.values()}
@@ -130,19 +132,20 @@ class PandaActions(TankActions):
                 return [(1583,struct.pack('<II',self.id,301301)),self._cooldown(2)]
             dest = self.move_destination(start,target.position_at(now))
             self.position,self.motion = dest,None
-            cast['end'] = now+5000
+            duration = self._phase_duration('aura',5000)
+            cast['end'] = now+duration
             self.aura = cast
             # Instant relocation must reach self too; presentation converts
             # SERVER5/speed0 to S1554 before the Space effect is dispatched.
             packets = [scene(moves=(self._move_event(dest,0,5),),
                              skills=(self._skill_event(301301,start,dest,target.id),))]
             for template in (301303,301305,301306):
-                packets.extend(self._buff(template,now))
+                packets.extend(self._buff(template,now,duration=duration))
             packets.extend(self.damage(cast['power']*D('2.33'),now,target=target,lifesteal=D(1))[0])
             packets.extend(self._buff(301302,now,target.id))
-            for offset in range(250,5001,250):
+            for offset in range(250,duration+1,250):
                 self._queue(now+offset,'aura_tick',cast)
-            self._queue(now+5000,'aura_end',cast)
+            self._queue(cast['end'],'aura_end',cast)
             return packets
         if kind in ('aura_tick','aura_end'):
             cast, = data
@@ -208,20 +211,22 @@ class PandaActions(TankActions):
             if wall is not None:
                 dest = point_at(body,dest,max(0,wall-.001))
             dest = tuple(round(x) for x in dest)
-            duration = self._set_motion(body,dest,720,now,kind=4)
+            speed = self._dash_speed(720)
+            duration = self._set_motion(body,dest,speed,now,kind=4)
             dest = self.motion[1]
             self.forced_until = now+duration
             self.roll = dict(start=body,dest=dest,began=now,previous=now,duration=duration,hit=set(),power=power)
             self._queue(now+min(20,duration),'roll_tick',self.roll)
-            movement = scene(moves=(self._move_event(dest,720,4),),skills=(self._skill_event(301401,start,dest),))
-            packets = [self._cooldown(10)]+self._buff(301403,now)
+            movement = scene(moves=(self._move_event(dest,speed,4),),skills=(self._skill_event(301401,start,dest),))
+            packets = [self._cooldown(10)]+self._buff(301403,now,duration=duration if speed!=720 else None)
             return packets+stopped+[movement] if stopped else [movement]+packets
         body,stopped = prepare_displacement(self,now,interrupt=False)
         self.position,self.motion = body if stopped else start,None
         stopped_roll = self.interrupt(now) if self.roll else []
         self.ready = dict(slot=slot,power=power,generation=self.generation,dest=dest)
+        windup = self._phase_duration('windup',int(row['iReadyTime']))
         if slot==2:
             self.ready.update(target=target.id,target_generation=target.generation)
-            self.cooldowns[2] = now+int(row['iReadyTime'])+5000+self.skill_cooldown(int(row['iCoolTime']), 2)
-        self._queue(now+int(row['iReadyTime']),'prepared',self.ready)
+            self.cooldowns[2] = now+windup+self._phase_duration('aura',5000)+self.skill_cooldown(int(row['iCoolTime']), 2)
+        self._queue(now+windup,'prepared',self.ready)
         return stopped_roll+[scene(moves=(self._move_event(start,0,5),),skills=(self._skill_event(SLOTS[slot],start,dest,target_id,ready=1),)),self._cooldown(slot)]+stopped

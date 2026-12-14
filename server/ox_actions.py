@@ -13,6 +13,8 @@ SLOTS = {0:378100, 1:378201, 2:378301, 10:378401}
 
 
 class OxActions(TankActions):
+    balance_phases = {1: ('windup',), 2: ('windup',), 10: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.ready = self.dash = None
@@ -107,7 +109,7 @@ class OxActions(TankActions):
             packets.extend(self.interrupt(now))
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count = min(2,self.r_count+1)
-            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000) if self.r_count<2 else 0
+            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         return packets+super().update(now)
 
@@ -255,7 +257,7 @@ class OxActions(TankActions):
         if slot==10:
             self.r_count -= 1
             if not self.r_next_charge:
-                self.r_next_charge = now+self.skill_cooldown(6000)
+                self.r_next_charge = now+self.skill_cooldown(6000, recharge_slot=10)
         packets = self._cry(now)
         if not self.alive or self.arena.pk and self.arena.pk['finished']:
             return packets+[self._cooldown(slot)]
@@ -263,6 +265,6 @@ class OxActions(TankActions):
         if not handoff: body = start
         self.ready = dict(slot=slot,dest=dest,power=power,generation=self.generation)
         self.position,self.motion = body,None
-        self._queue(now+(1000 if slot==2 else 300),'ox_ready',self.ready)
+        self._queue(now+self._phase_duration('windup',1000 if slot==2 else 300),'ox_ready',self.ready)
         packets.append(scene(skills=(self._skill_event(SLOTS[slot],start,dest,ready=1),)))
         return packets+self.sync_speed(now)+[self._cooldown(slot)]+handoff

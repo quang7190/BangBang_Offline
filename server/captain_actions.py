@@ -12,6 +12,8 @@ SLOTS = {0:323100, 1:323201, 2:323301, 10:323401}
 
 
 class CaptainActions(TankActions):
+    balance_phases = {2: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.e_count, self.e_next_charge = 2, 0
@@ -52,7 +54,7 @@ class CaptainActions(TankActions):
         if self.e_next_charge and now>=self.e_next_charge:
             while self.e_count<2 and now>=self.e_next_charge:
                 self.e_count += 1
-                self.e_next_charge += self.skill_cooldown(8000)
+                self.e_next_charge += self.skill_cooldown(8000, recharge_slot=1)
             if self.e_count==2:
                 self.e_next_charge = 0
             packets.append(self._cooldown(1))
@@ -177,7 +179,7 @@ class CaptainActions(TankActions):
             if slot==1:
                 self.e_count -= 1
                 if not self.e_next_charge:
-                    self.e_next_charge = now+self.skill_cooldown(8000)
+                    self.e_next_charge = now+self.skill_cooldown(8000, recharge_slot=1)
             packets.extend(self.shoot(SLOTS[slot],start,dest,now,power*(D('.76') if slot else 1),
                                       school='physical',basic=slot==0,power=power))
         elif slot==10:
@@ -187,6 +189,6 @@ class CaptainActions(TankActions):
                     packets.extend(self._buff(template,now,ally_id,duration=1250))
         else:
             self.ready = dict(slot=2,dest=start,power=power,generation=self.generation)
-            self._queue(now+500,'courage',self.ready)
+            self._queue(now+self._phase_duration('windup',500),'courage',self.ready)
             packets.append(scene(skills=(self._skill_event(323301,start,start,self.id,ready=1),)))
         return packets+[self._cooldown(slot)]

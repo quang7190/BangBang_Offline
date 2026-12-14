@@ -12,6 +12,8 @@ SLOTS = {0:308100,1:308501,2:308601,10:308401}
 
 
 class HulkActions(TankActions):
+    balance_phases = {1: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.ready = self.jump = None
@@ -119,7 +121,7 @@ class HulkActions(TankActions):
             if not handoff: body = start
             self.position,self.motion = body,None
             self.ready = dict(slot=1,dest=dest,power=power,generation=self.generation,warning=ident)
-            self._queue(now+100,'hulk_jump',self.ready)
+            self._queue(now+self._phase_duration('windup',100),'hulk_jump',self.ready)
             return packets+[packet,scene(skills=(self._skill_event(308501,start,dest,ready=1),))]+self.sync_speed(now)+handoff
         packets.append(scene(skills=(self._skill_event(SLOTS[slot],start,start,self.id),)))
         if slot==2:

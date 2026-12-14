@@ -54,7 +54,7 @@ class SpiderActions(TankActions):
         if self.r_next_charge and now>=self.r_next_charge:
             while self.r_count<3 and now>=self.r_next_charge:
                 self.r_count += 1
-                self.r_next_charge += self.skill_cooldown(6000)
+                self.r_next_charge += self.skill_cooldown(6000, recharge_slot=10)
             if self.r_count==3:
                 self.r_next_charge = 0
             packets.append(self._cooldown(10))
@@ -327,7 +327,7 @@ class SpiderActions(TankActions):
         elif slot==10:
             self.r_count -= 1
             if not self.r_next_charge:
-                self.r_next_charge = now+self.skill_cooldown(6000)
+                self.r_next_charge = now+self.skill_cooldown(6000, recharge_slot=10)
             for template in (303112,303113):
                 packets.extend(self._buff(template,now))
             packets.extend((self._cooldown(0,True),self._cooldown(0)))

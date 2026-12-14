@@ -13,6 +13,8 @@ SLOTS = {0:352100,1:352201,2:352301,10:352401}
 
 
 class MikasaActions(TankActions):
+    balance_phases = {10: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.mp = int(self.stats['iMp'])
@@ -100,7 +102,7 @@ class MikasaActions(TankActions):
             while getattr(self,next_name) and getattr(self,next_name)<=now:
                 count = min(3,getattr(self,count_name)+1)
                 setattr(self,count_name,count)
-                setattr(self,next_name,getattr(self,next_name)+self.skill_cooldown(4000) if count<3 else 0)
+                setattr(self,next_name,getattr(self,next_name)+self.skill_cooldown(4000, recharge_slot=slot) if count<3 else 0)
                 changed = True
             if changed:
                 packets.append(self._cooldown(slot))
@@ -203,7 +205,7 @@ class MikasaActions(TankActions):
             packets.extend(self.shoot(352100,start,dest,now,self.combat_stat('iAttack',now),school='physical',basic=True))
         elif slot==1:
             self.e_count -= 1
-            self.e_next_charge = self.e_next_charge or now+self.skill_cooldown(4000)
+            self.e_next_charge = self.e_next_charge or now+self.skill_cooldown(4000, recharge_slot=1)
             self.cooldowns[1] = now+self.skill_cooldown(1500, 1)
             packets.extend(self._resource(-50))
             self.hook = dict(generation=self.generation,power=self.combat_stat('iAttack',now))
@@ -211,7 +213,7 @@ class MikasaActions(TankActions):
             packets.extend(self.shoot(352501,start,dest,now,0,school='physical',context=self.hook))
         elif slot==2:
             self.space_count -= 1
-            self.space_next_charge = self.space_next_charge or now+self.skill_cooldown(4000)
+            self.space_next_charge = self.space_next_charge or now+self.skill_cooldown(4000, recharge_slot=2)
             self.cooldowns[2] = now+self.skill_cooldown(1500, 2)
             packets.append(scene(skills=(self._skill_event(352301,start,start),)))
             critical = self.has_buff(352502,now)
@@ -230,7 +232,7 @@ class MikasaActions(TankActions):
             packets.extend(self.remove_buff(352201,now)+self.remove_buff(352601,now)+self.cleanse(now))
             self.position,self.motion,self.forced_until = origin if stopped else start,None,now
             self.ready = dict(slot=10,dest=dest,generation=self.generation)
-            self._queue(now+150,'mikasa_reload',self.ready)
+            self._queue(now+self._phase_duration('windup',150),'mikasa_reload',self.ready)
             packets.append(scene(skills=(self._skill_event(352401,start,dest,ready=1),)))
             packets.extend(self.sync_speed(now))
             packets.extend(stopped)

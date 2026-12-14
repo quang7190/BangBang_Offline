@@ -18,6 +18,8 @@ CHANNEL_BUFFS = (363301,363303,363304,363302,363308,363309)
 
 
 class IronManActions(TankActions):
+    balance_phases = {1: ('windup',), 2: ('windup',), 10: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.skills = {i:table_row('SkillTemplate_table.xml',nId=i) for i in SLOTS.values()}
@@ -224,5 +226,5 @@ class IronManActions(TankActions):
         body,stopped = prepare_displacement(self,now,interrupt=False)
         self.position,self.motion = body if stopped else start,None
         self.ready = dict(slot=slot,start=start,dest=dest,power=power,generation=self.generation)
-        self._queue(now+int(row['iReadyTime']),'prepared',self.ready)
+        self._queue(now+self._phase_duration('windup',int(row['iReadyTime'])),'prepared',self.ready)
         return [scene(moves=(self._move_event(start,0,5),),skills=(self._skill_event(SLOTS[slot],start,dest,ready=1),)),self._cooldown(slot)]+stopped

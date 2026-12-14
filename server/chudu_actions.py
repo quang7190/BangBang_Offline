@@ -58,7 +58,7 @@ class ChuDuActions(TankActions):
             packets.extend(self._end_channel(now))
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count = min(3,self.e_count+1)
-            self.e_next_charge = self.e_next_charge+self.skill_cooldown(8000) if self.e_count<3 else 0
+            self.e_next_charge = self.e_next_charge+self.skill_cooldown(8000, recharge_slot=1) if self.e_count<3 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -389,7 +389,7 @@ class ChuDuActions(TankActions):
         elif slot==1:
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(8000)
+                self.e_next_charge = now+self.skill_cooldown(8000, recharge_slot=1)
             distance = min(480,math.dist(start,dest))
             packets = self.shoot(388201,start,dest,now,power*D('1.47'),school='energy',
                                   power=power,range_multiplier=D(str(distance))/480,through_walls=True)

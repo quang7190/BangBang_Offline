@@ -87,7 +87,7 @@ class AssassinActions(TankActions):
         if self.space_next_charge and now>=self.space_next_charge:
             while self.space_count<3 and now>=self.space_next_charge:
                 self.space_count += 1
-                self.space_next_charge += self.skill_cooldown(6000)
+                self.space_next_charge += self.skill_cooldown(6000, recharge_slot=2)
             if self.space_count==3:
                 self.space_next_charge = 0
             packets.append(self._cooldown(2))
@@ -362,7 +362,7 @@ class AssassinActions(TankActions):
             return packets+[self._cooldown(10),scene(skills=(self._skill_event(322401,start,dest,ready=1),))]+stopped
         self.space_count -= 1
         if not self.space_next_charge:
-            self.space_next_charge = now+self.skill_cooldown(6000)
+            self.space_next_charge = now+self.skill_cooldown(6000, recharge_slot=2)
         self.cooldowns[2] = now+self.skill_cooldown(1000, 2)
         dest = self.move_destination(start,point_at(start,dest,240/math.dist(start,dest)))
         for template in (322302,322303,322304,322305,322306,322307,322311):

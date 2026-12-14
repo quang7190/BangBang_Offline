@@ -28,7 +28,7 @@ class LegolasActions(TankActions):
         if self.e_next_charge and now>=self.e_next_charge:
             while self.e_count<3 and now>=self.e_next_charge:
                 self.e_count += 1
-                self.e_next_charge += self.skill_cooldown(6000)
+                self.e_next_charge += self.skill_cooldown(6000, recharge_slot=1)
             if self.e_count==3:
                 self.e_next_charge = 0
             packets.append(self._cooldown(1))
@@ -217,7 +217,7 @@ class LegolasActions(TankActions):
             if slot==1:
                 self.e_count -= 1
                 if not self.e_next_charge:
-                    self.e_next_charge = now+self.skill_cooldown(6000)
+                    self.e_next_charge = now+self.skill_cooldown(6000, recharge_slot=1)
             ratio = {0:D('1.5'),1:D('2.01'),2:D('4.37')}[slot]
             packets = self.shoot(SLOTS[slot],start,dest,now,power*ratio,school='physical',basic=slot==0,
                                  speed_multiplier=1.5 if slot==0 else 1,power=power,through_walls=True)

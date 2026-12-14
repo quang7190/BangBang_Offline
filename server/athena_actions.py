@@ -10,6 +10,8 @@ SLOTS = {0:359100,1:359201,2:359301,10:359401}
 
 
 class AthenaActions(TankActions):
+    balance_phases = {1: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.mp = int(self.stats['iMp'])
@@ -36,7 +38,7 @@ class AthenaActions(TankActions):
             packets.extend(self.interrupt(now))
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count = min(3,self.r_count+1)
-            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000) if self.r_count<3 else 0
+            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000, recharge_slot=10) if self.r_count<3 else 0
             packets.append(self._cooldown(10))
         return packets+super().update(now)
 
@@ -151,7 +153,7 @@ class AthenaActions(TankActions):
         if slot==1:
             self.position,self.motion = start,None
             self.ready = cast
-            self._queue(now+50,'athena_e',cast)
+            self._queue(now+self._phase_duration('windup',50),'athena_e',cast)
             return packets+[scene(skills=(self._skill_event(359201,start,cast['dest'],target.id,ready=1),))]+self.sync_speed(now)
         packets.append(scene(skills=(self._skill_event(SLOTS[slot],start,cast['dest'],target.id),)))
         if slot==2:
@@ -161,7 +163,7 @@ class AthenaActions(TankActions):
         else:
             self.r_count -= 1
             if not self.r_next_charge:
-                self.r_next_charge = now+self.skill_cooldown(6000)
+                self.r_next_charge = now+self.skill_cooldown(6000, recharge_slot=10)
             packets.extend(self._resource(-50)+self._buff(359401,now,target.id))
             if target.has_buff(359401,now):
                 cast['version'] = target.buff_versions[359401]

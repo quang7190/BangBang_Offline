@@ -96,12 +96,13 @@ def reset_round(arena, now):
         if args and args[0]=='flight':ids.add(args[1][0]['id'])
     packets.append(scene(removed=tuple(struct.pack('<I',i) for i in sorted(ids))))
     state,clock,rng,ai,serial=arena.state,arena.clock,arena.rng,arena.bot_attacks,arena.serial
+    balance = arena.balance
     navigation_seed=getattr(arena,'_multiplayer_navigation_seed',None)
     state['bots']=copy.deepcopy(old['initial_bots'])
     # Reconstruct every kit through its existing constructor. This also resets
     # borrowed E sessions, life-saving passives, map collision and summons.
     arena.__dict__.clear()
-    arena.__init__(state,clock=clock,rng=rng,bot_attacks=ai,serial_start=serial)
+    arena.__init__(state,clock=clock,rng=rng,bot_attacks=ai,serial_start=serial,balance=balance)
     if navigation_seed is not None:
         from multiplayer_battle import install_navigation
         install_navigation(arena,navigation_seed)

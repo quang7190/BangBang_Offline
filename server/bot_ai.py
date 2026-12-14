@@ -492,7 +492,7 @@ def _native_perform(arena,actor,slot,dest,target,now):
     if not repeat and actor.cooldowns.get(slot,now+1)>now:return []
     arena.damage_context=(actor.id,actor.generation,0,arena.new_id(2));arena.current_slot=slot
     try:
-        packets=actor.cast(slot,actor.position_at(now),dest,target,now)
+        packets=actor.cast_with_balance(slot,actor.position_at(now),dest,target,now)
         if packets:
             actor.pk_safe_until=0
             if actor.has_buff(358902,now):packets+=actor.remove_buff(358902,now)

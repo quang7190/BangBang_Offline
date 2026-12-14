@@ -119,7 +119,7 @@ class PeaActions(TankActions):
         if self.e_next_charge and now>=self.e_next_charge:
             while self.e_count<2 and now>=self.e_next_charge:
                 self.e_count += 1
-                self.e_next_charge += self.skill_cooldown(8000)
+                self.e_next_charge += self.skill_cooldown(8000, recharge_slot=1)
             if self.e_count==2:
                 self.e_next_charge = 0
             packets.append(self._cooldown(1))
@@ -275,7 +275,7 @@ class PeaActions(TankActions):
             self.cooldowns[1] = now+self.skill_cooldown(1000, 1)
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(8000)
+                self.e_next_charge = now+self.skill_cooldown(8000, recharge_slot=1)
             ident,objects = self._trap_object(307201,dest)
             self.traps[ident] = dict(id=ident,pos=dest,power=power)
             self._queue(now+1000,'trap_arm',ident)

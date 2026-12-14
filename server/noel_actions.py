@@ -57,7 +57,7 @@ class NoelActions(TankActions):
             while due and due<=now:
                 count=min(3,getattr(self,prefix+'_count')+1)
                 setattr(self,prefix+'_count',count)
-                due=due+self.skill_cooldown(6000) if count<3 else 0
+                due=due+self.skill_cooldown(6000, recharge_slot=slot) if count<3 else 0
                 setattr(self,prefix+'_next_charge',due)
                 packets.append(self._cooldown(slot))
         if self.ready and self.skill_sealed(self.ready['slot'],now):packets.extend(self.interrupt(now))
@@ -204,7 +204,7 @@ class NoelActions(TankActions):
         packets=self._gift(now)
         if slot==2:return packets+[self._cooldown(slot)]+self.shoot(329301,start,dest,now,D(0),school='energy',through_walls=True)
         setattr(self,prefix+'_count',getattr(self,prefix+'_count')-1)
-        if not getattr(self,prefix+'_next_charge'):setattr(self,prefix+'_next_charge',now+self.skill_cooldown(6000))
+        if not getattr(self,prefix+'_next_charge'):setattr(self,prefix+'_next_charge',now+self.skill_cooldown(6000, recharge_slot=slot))
         self.ready=dict(slot=slot,skill=SLOTS[slot],dest=aimed(start,dest,720) if slot==10 else dest,power=power,generation=self.generation)
         body,stopped=prepare_displacement(self,now,interrupt=False)
         self.position,self.motion=body if stopped else start,None;self._queue(now+50,'noel_cast',self.ready)

@@ -14,6 +14,8 @@ SLOTS={0:368100,1:368201,2:368301,10:368401}
 
 
 class SasukeActions(TankActions):
+    balance_phases = {1: ('dash',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.mp=100
@@ -195,10 +197,11 @@ class SasukeActions(TankActions):
             packets=self.sync_speed(now)+[scene(skills=(self._skill_event(cast['skill'],start,cast['dest'],cast.get('target',0)),))]
             if cast['skill']==368201:
                 end=aimed(start,cast['dest'],432,fixed=True)
-                duration=self._set_motion(start,end,960,now,kind=3);self.forced_until=now+duration
+                speed = self._dash_speed(960)
+                duration=self._set_motion(start,end,speed,now,kind=3);self.forced_until=now+duration
                 self.dash=dict(generation=self.generation,power=cast['power'],hits=set(),previous=now,end=now+duration)
                 packets.extend(self._buff(368201,now))
-                packets.append(scene(moves=(self._move_event(self.motion[1],960,3),)))
+                packets.append(scene(moves=(self._move_event(self.motion[1],speed,3),)))
                 self._queue(now+min(20,duration),'sasuke_dash',self.dash)
             elif cast['skill']==368320:
                 for template in (368320,368323):

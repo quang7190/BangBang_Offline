@@ -12,6 +12,8 @@ SLOTS = {0:334010,1:334021,2:334031,10:334041}
 
 
 class PhoenixActions(TankActions):
+    balance_phases = {1: ('dash',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.dash = self.egg = None
@@ -203,7 +205,8 @@ class PhoenixActions(TankActions):
             dest = point_at(start,dest,432/math.dist(start,dest))
             origin,stopped = prepare_displacement(self,now,interrupt=False)
             origin = origin if stopped else start
-            duration = self._set_motion(origin,dest,600,now,kind=3)
+            speed = self._dash_speed(600)
+            duration = self._set_motion(origin,dest,speed,now,kind=3)
             self.forced_until = now+duration
             self.dash = dict(previous=now,end=now+duration,power=power,hits=set(),second=second,recast_granted=False)
             # Queue trail before the final movement tick at the same timestamp.
@@ -214,7 +217,7 @@ class PhoenixActions(TankActions):
                 packets.extend(self._buff(t,now,duration=duration))
             packets.extend(stopped)
             packets.append(scene(skills=(self._skill_event(334023 if second else 334021,start,self.motion[1]),),
-                                 moves=(self._move_event(self.motion[1],600,3),)))
+                                 moves=(self._move_event(self.motion[1],speed,3),)))
         elif slot==10:
             packets.append(scene(skills=(self._skill_event(334041,start,start,self.id),)))
             for target in list(self.arena.actors.values()):

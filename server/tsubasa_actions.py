@@ -61,7 +61,7 @@ class TsubasaActions(TankActions):
         packets=[]
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count=min(2,self.e_count+1)
-            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000) if self.e_count<2 else 0
+            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000, recharge_slot=1) if self.e_count<2 else 0
             packets.append(self._cooldown(1))
         self.reflections=[r for r in self.reflections if r['end']>now and r['generation']==self.generation]
         return packets+super().update(now)
@@ -239,7 +239,7 @@ class TsubasaActions(TankActions):
             self._queue(now+500,'tsubasa_space',cast)
         else:
             self.e_count-=1
-            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000)
+            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000, recharge_slot=1)
             intended=aimed(start,dest,300,fixed=True)
             body,correction=prepare_displacement(self,now,interrupt=False)
             body=body if correction else start

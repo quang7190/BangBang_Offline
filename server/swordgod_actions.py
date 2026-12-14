@@ -55,7 +55,7 @@ class SwordGodActions(TankActions):
         packets=[]
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count=min(3,self.e_count+1)
-            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000) if self.e_count<3 else 0
+            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000, recharge_slot=1) if self.e_count<3 else 0
             packets.append(self._cooldown(1))
         pos=self.position_at(now);walk=self.walk
         # Only the actual kind0 walking path contributes, never forced motion,
@@ -134,7 +134,7 @@ class SwordGodActions(TankActions):
             return self.shoot(355100,start,dest,now,power,school='physical',basic=True)+[self._cooldown(0)]
         if slot==1:
             self.e_count-=1
-            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000)
+            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000, recharge_slot=1)
             self.cooldowns[1]=now+self.skill_cooldown(2000, 1)
             self.ready=dict(slot=1,dest=dest,power=self.combat_stat('iAttack',now)*(1+D('.5')*energy/100),speed=1+.5*energy/100)
             self._queue(now+50,'sword_fire',self.ready)

@@ -66,7 +66,7 @@ class ShadowbladeActions(TankActions):
         packets = []
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count=min(2,self.e_count+1)
-            self.e_next_charge=self.e_next_charge+self.skill_cooldown(8000) if self.e_count<2 else 0
+            self.e_next_charge=self.e_next_charge+self.skill_cooldown(8000, recharge_slot=1) if self.e_count<2 else 0
             packets.append(self._cooldown(1))
         self.assists={k:v for k,v in self.assists.items() if v['end']>now}
         return packets+super().update(now)
@@ -309,7 +309,7 @@ class ShadowbladeActions(TankActions):
             packets=[scene(skills=(self._skill_event(SLOTS[slot],start,pos,ready=1),))]
             if slot==1:
                 self.e_count-=1
-                if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(8000)
+                if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(8000, recharge_slot=1)
             else:
                 self.info['untargetable']=self.info['damage_immune']=True
                 ident,packet=self.add_object(383311,pos);packets.append(packet)

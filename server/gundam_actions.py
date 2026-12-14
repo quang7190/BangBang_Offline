@@ -15,6 +15,8 @@ SLOTS = {0:302600, 1:302701, 2:302801, 10:302901}
 
 
 class GundamActions(TankActions):
+    balance_phases = {2: ('windup',), 10: ('dash',)}
+
     def __init__(self, arena, ident, info, camp, spawn):
         super().__init__(arena,ident,info,camp,spawn)
         self.skills = {i:table_row('SkillTemplate_table.xml',nId=i) for i in SLOTS.values()}
@@ -159,7 +161,7 @@ class GundamActions(TankActions):
             if wall is not None:
                 end = point_at(body,end,max(0,wall-.001))
             end = tuple(round(x) for x in end)
-            speed = int(effect['fEffectVal'])
+            speed = self._dash_speed(int(effect['fEffectVal']))
             self.forced_until = now+self._set_motion(body,end,speed,now,kind=3)
             end = self.motion[1]
             packets.extend(stopped)
@@ -169,6 +171,6 @@ class GundamActions(TankActions):
         self.ready = self.cast_serial
         body,stopped = prepare_displacement(self,now,interrupt=False)
         self.position, self.motion = body if stopped else start,None
-        self._queue(now+int(row['iReadyTime']),'laser',self.ready,self.generation,start,dest,power)
+        self._queue(now+self._phase_duration('windup',int(row['iReadyTime'])),'laser',self.ready,self.generation,start,dest,power)
         return [scene(moves=(self._move_event(start,0,5),),
                       skills=(self._skill_event(skill,start,dest,ready=1),)),self._cooldown(slot)]+stopped

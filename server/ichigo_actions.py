@@ -93,7 +93,7 @@ class IchigoActions(TankActions):
         packets=[]
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count=min(3,self.e_count+1)
-            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000) if self.e_count<3 else 0
+            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000, recharge_slot=1) if self.e_count<3 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -177,7 +177,7 @@ class IchigoActions(TankActions):
 
     def _start_step(self,start,dest,target,now,power):
         self.e_count-=1
-        if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000)
+        if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000, recharge_slot=1)
         self.cooldowns[1]=now+self.skill_cooldown(1500, 1)
         self.ready=dict(slot=1,target=target.id,target_generation=target.generation,power=power)
         self._queue(now+50,'ichigo_step',self.ready)

@@ -4,7 +4,7 @@ import math
 import struct
 from functools import lru_cache
 
-from combat_data import table_row, tank_stats
+from combat_data import table_row
 from combat_math import D
 from storage import database_path
 
@@ -28,7 +28,7 @@ def refresh_stats(actor):
     level=actor.info.get('battle_level',1)
     if level==1:return
     bonus=row(level)
-    base=tank_stats(actor.info['tank_id'],actor.info['tank_level'],actor.info.get('tank_strength',0))
+    base=actor.base_stats()
     from bot_loadouts import eligible
     if eligible(actor.id,actor.info):
         from crystal_combat import apply_flat

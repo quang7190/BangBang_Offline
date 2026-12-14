@@ -41,7 +41,7 @@ class SimayiActions(TankActions):
             end=getattr(self,field+'_next_charge')
             while end and end<=now:
                 count=min(maximum,getattr(self,field+'_count')+1);setattr(self,field+'_count',count)
-                end=end+self.skill_cooldown(period) if count<maximum else 0
+                end=end+self.skill_cooldown(period, recharge_slot=slot) if count<maximum else 0
                 setattr(self,field+'_next_charge',end);packets.append(self._cooldown(slot))
         return packets+super().update(now)
 
@@ -142,7 +142,7 @@ class SimayiActions(TankActions):
         if slot==0:return self.shoot(373100,start,dest,now,power,school='energy',basic=True)+[self._cooldown(0)]
         if slot==1:
             self.e_count-=1
-            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000)
+            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000, recharge_slot=1)
             pos=aimed(start,dest,600);ident,p=self.add_object(373201,pos)
             self._queue(now+950,'object_expire',ident)
             second,q=self.add_object(373202,pos)
@@ -150,7 +150,7 @@ class SimayiActions(TankActions):
             return [p,q,self._cooldown(1)]
         if slot==10:
             self.r_count-=1
-            if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(8000)
+            if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(8000, recharge_slot=10)
             packets=[scene(skills=(self._skill_event(373401,start,dest),)),self._cooldown(10)]
             # Snapshot objects first: contact-created orbs cannot join this push.
             orbs=[a for a in self.arena.actors.values() if isinstance(a,SimaOrb) and a.alive and a.info['owner']==self.id

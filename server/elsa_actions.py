@@ -85,7 +85,7 @@ class ElsaActions(TankActions):
         packets = []
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count = min(2,self.r_count+1)
-            self.r_next_charge = self.r_next_charge+self.skill_cooldown(8000) if self.r_count<2 else 0
+            self.r_next_charge = self.r_next_charge+self.skill_cooldown(8000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         if self.ready and self.skill_sealed(1,now): packets.extend(self.interrupt(now))
         # The first-second self lock must not cancel the channel itself.
@@ -163,7 +163,7 @@ class ElsaActions(TankActions):
         cast = dict(slot=slot,skill=SLOTS[slot],pos=aimed(start,dest,600),dest=dest,power=power,begin=now,generation=self.generation)
         if slot==10:
             self.r_count-=1
-            if not self.r_next_charge: self.r_next_charge=now+self.skill_cooldown(8000)
+            if not self.r_next_charge: self.r_next_charge=now+self.skill_cooldown(8000, recharge_slot=10)
             cast['id'],packet = self.add_object(381401,cast['pos'])
             self._queue(now+650,'elsa_ring',cast)
             return [packet,self._cooldown(10)]

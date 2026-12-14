@@ -12,6 +12,8 @@ SLOTS={0:819010,1:819021,2:819031,10:819041}
 
 
 class OptimusActions(TankActions):
+    balance_phases = {1: ('dash',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.mp=0;self.form=None;self.swing=819012;self.swords=[];self.proc_locks={};self.dash=None
@@ -154,10 +156,11 @@ class OptimusActions(TankActions):
             swords=[s for s in self.swords if s['end']>now and s['generation']==self.generation and in_strip(s['pos'],start,dest,480,72)]
             if swords and not (self.arena.pk and self.arena.pk['finished']):
                 chosen=min(swords,key=lambda s:math.dist(start,s['pos']))
-                duration=self._set_motion(start,chosen['pos'],960,now,3);self.forced_until=now+duration
+                speed = self._dash_speed(960)
+                duration=self._set_motion(start,chosen['pos'],speed,now,3);self.forced_until=now+duration
                 self.dash=dict(previous=now,hits=set(),power=power)
                 packets.extend(self._buff(8190221,now,duration=duration))
-                packets.append(scene(moves=(self._move_event(self.motion[1],960,3),)))
+                packets.append(scene(moves=(self._move_event(self.motion[1],speed,3),)))
                 self._queue(now+min(20,duration),'optimus_dash',self.dash)
         elif slot==10:
             ident,packet=self.add_object(8190411,dest)

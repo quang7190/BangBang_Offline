@@ -113,7 +113,7 @@ class BaymaxActions(TankActions):
             packets.extend(self._end_link(now))
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count = min(3,self.e_count+1)
-            self.e_next_charge = self.e_next_charge+self.skill_cooldown(6000) if self.e_count<3 else 0
+            self.e_next_charge = self.e_next_charge+self.skill_cooldown(6000, recharge_slot=1) if self.e_count<3 else 0
             packets.append(self._cooldown(1))
         return packets+self._emergency(now)+super().update(now)
 
@@ -277,7 +277,7 @@ class BaymaxActions(TankActions):
         if slot==1:
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(6000)
+                self.e_next_charge = now+self.skill_cooldown(6000, recharge_slot=1)
             ident = self._new_id(2)
             factor=1.15 if self.has_buff(10400233,now) else 1
             flight = dict(kind='bullet',id=ident,template=347201,start=start,end=dest,begin=now,

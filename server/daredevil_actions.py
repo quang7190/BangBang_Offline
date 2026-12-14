@@ -106,7 +106,7 @@ class DaredevilActions(TankActions):
         for slot,(name,maximum,duration,_) in CHARGES.items():
             count=getattr(self,name+'_count');end=getattr(self,name+'_next_charge')
             while end and end<=now:
-                count=min(maximum,count+1);end=end+self.skill_cooldown(duration) if count<maximum else 0
+                count=min(maximum,count+1);end=end+self.skill_cooldown(duration, recharge_slot=slot) if count<maximum else 0
             if count!=getattr(self,name+'_count'):
                 setattr(self,name+'_count',count);setattr(self,name+'_next_charge',end);packets.append(self._cooldown(slot))
         return packets+super().update(now)
@@ -114,7 +114,7 @@ class DaredevilActions(TankActions):
     def _spend(self,slot,now):
         name,_,duration,gap=CHARGES[slot]
         setattr(self,name+'_count',getattr(self,name+'_count')-1)
-        if not getattr(self,name+'_next_charge'):setattr(self,name+'_next_charge',now+self.skill_cooldown(duration))
+        if not getattr(self,name+'_next_charge'):setattr(self,name+'_next_charge',now+self.skill_cooldown(duration, recharge_slot=slot))
         self.cooldowns[slot]=now+gap
         return self._cast_cost(now)+[self._cooldown(slot)]
 

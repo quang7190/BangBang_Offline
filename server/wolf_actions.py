@@ -33,7 +33,7 @@ class WolfActions(TankActions):
         packets = []
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count = min(2,self.r_count+1)
-            self.r_next_charge = self.r_next_charge+self.skill_cooldown(8000) if self.r_count<2 else 0
+            self.r_next_charge = self.r_next_charge+self.skill_cooldown(8000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         return packets+super().update(now)
 
@@ -194,7 +194,7 @@ class WolfActions(TankActions):
         if slot==0:return self.shoot(314100,start,dest,now,power,school='physical',basic=True)+[self._cooldown(0)]
         if slot==10:
             self.r_count-=1
-            if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(8000)
+            if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(8000, recharge_slot=10)
             return self._r(now)+[self._cooldown(10)]
         packets = [scene(skills=(self._skill_event(SLOTS[slot],start,dest),))]
         if slot==1:

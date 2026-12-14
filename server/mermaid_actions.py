@@ -12,6 +12,8 @@ SLOTS = {0:340100, 1:340201, 2:340301, 10:340401}
 
 
 class MermaidActions(TankActions):
+    balance_phases = {2: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.ready = None
@@ -144,6 +146,6 @@ class MermaidActions(TankActions):
             self.ready = dict(slot=2,dest=dest,power=power,generation=self.generation)
             body,stopped = prepare_displacement(self,now,interrupt=False)
             self.position,self.motion = body if stopped else start,None
-            self._queue(now+500,'mermaid_wave',self.ready)
+            self._queue(now+self._phase_duration('windup',500),'mermaid_wave',self.ready)
             packets = [scene(skills=(self._skill_event(340301,start,dest,ready=1),))]+self.sync_speed(now)+stopped
         return packets+[self._cooldown(slot)]

@@ -11,6 +11,8 @@ SLOTS={0:310100,1:310201,2:310301,10:310401}
 
 
 class WukongActions(TankActions):
+    balance_phases = {1: ('dash',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.ready=self.vanish=None
@@ -145,9 +147,10 @@ class WukongActions(TankActions):
             intended=aimed(start,dest,384,fixed=True)
             body,stopped=prepare_displacement(self,now,interrupt=False)
             body=body if stopped else start
-            duration=self._set_motion(body,intended,960,now,kind=3)
+            speed = self._dash_speed(960)
+            duration=self._set_motion(body,intended,speed,now,kind=3)
             self.forced_until=now+duration
-            movement=scene(skills=(self._skill_event(310201,start,self.motion[1]),),moves=(self._move_event(self.motion[1],960,3),))
+            movement=scene(skills=(self._skill_event(310201,start,self.motion[1]),),moves=(self._move_event(self.motion[1],speed,3),))
             if not stopped:packets.append(movement)
             for template in (310202,310203,310204,310211):
                 packets.extend(self._buff(template,now,duration=duration if template==310211 else None))

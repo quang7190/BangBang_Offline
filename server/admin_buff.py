@@ -354,6 +354,22 @@ def handle(handler):
             if not isinstance(csrf, str) or not _TOKEN.fullmatch(csrf) or not secrets.compare_digest(csrf, session['csrf']):
                 raise AdminError(403, 'csrf_invalid', 'Phiên xác nhận đã đổi; tải lại trang quản trị.')
             body = _json_body(handler)
+        if path == PREFIX + 'balance/catalog' and not mutation:
+            import combat_balance
+            _query(parsed.query, set())
+            return _send(handler, 200, dict(ok=True, **combat_balance.catalog()))
+        if path == PREFIX + 'balance':
+            import combat_balance
+            try:
+                if mutation:
+                    result = combat_balance.save(body)
+                else:
+                    values = _query(parsed.query, {'tank', 'kind', 'index'})
+                    result = combat_balance.entry(combat_balance.snapshot(), int(values.get('tank', '')),
+                                                  values.get('kind'), int(values.get('index', '')))
+            except combat_balance.BalanceError as exc:
+                raise AdminError(409 if exc.code == 'balance_changed' else 400, exc.code, str(exc)) from exc
+            return _send(handler, 200, dict(ok=True, **result))
         if path == PREFIX + 'logging':
             import server_logging
             if parsed.query:

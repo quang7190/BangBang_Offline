@@ -11,6 +11,8 @@ SLOTS = {0:313100, 1:313201, 2:313301, 10:313401}
 
 
 class ThorActions(TankActions):
+    balance_phases = {2: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.e_count, self.e_next_charge = 2, 0
@@ -29,7 +31,7 @@ class ThorActions(TankActions):
         if self.e_next_charge and now>=self.e_next_charge:
             while self.e_count<2 and now>=self.e_next_charge:
                 self.e_count += 1
-                self.e_next_charge += self.skill_cooldown(6000)
+                self.e_next_charge += self.skill_cooldown(6000, recharge_slot=1)
             if self.e_count==2:
                 self.e_next_charge = 0
             packets.append(self._cooldown(1))
@@ -184,11 +186,11 @@ class ThorActions(TankActions):
         elif slot==1:
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(6000)
+                self.e_next_charge = now+self.skill_cooldown(6000, recharge_slot=1)
             packets = self.shoot(313201,start,target.position_at(now),now,power*D('1.93'),school='energy',target=target,power=power)
         elif slot==2:
             self.ready = dict(slot=2,dest=dest,power=power,generation=self.generation)
-            self._queue(now+150,'hammer_cast',self.ready)
+            self._queue(now+self._phase_duration('windup',150),'hammer_cast',self.ready)
             packets = [scene(skills=(self._skill_event(313301,start,dest,ready=1),))]
         else:
             ident,packet = self.add_object(313401,dest)

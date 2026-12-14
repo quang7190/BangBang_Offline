@@ -5,12 +5,17 @@ import argparse
 import os
 import json
 import logging
+import ssl
 import sys
 import threading
 import time
+from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from urllib.parse import urlparse
+from pathlib import Path, PureWindowsPath
+from tempfile import NamedTemporaryFile
+from urllib.error import URLError
+from urllib.parse import quote, unquote, urlparse, urlsplit
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     try:
@@ -26,6 +31,7 @@ if sys.stderr and hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parents[1]
 WWW = ROOT / "www"
 DATA = ROOT / "data"
+ASSET_MIRROR = "https://netzone.id.vn"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -40,9 +46,48 @@ log = get_logger('http')
 STORE = Store()
 
 
+class AssetMirrorRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(newurl)
+        if target.scheme != 'https' or target.netloc.lower() != urlsplit(ASSET_MIRROR).netloc:
+            raise URLError('Asset mirror redirect leaves the configured HTTPS origin')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def www_path(root: Path, candidate: Path) -> Path:
+    resolved = candidate.resolve()
+    resolved.relative_to(root)
+    return resolved
+
+
+def cache_asset(root: Path, file_path: Path, data: bytes) -> None:
+    # Resolve again after downloading. A symlink can appear while the
+    # upstream request is in flight.
+    file_path = www_path(root, file_path)
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    try:
+        with NamedTemporaryFile(dir=file_path.parent, prefix='.asset-', delete=False) as temp:
+            temp_path = Path(temp.name)
+            temp.write(data)
+        temp_path.replace(file_path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WWW), **kwargs)
+
+    def _static_asset(self) -> tuple[str, Path, Path]:
+        asset = unquote(urlsplit(self.path).path, errors='strict')
+        if (not asset.startswith('/') or any(char in asset for char in ('\\', ':', '\0'))
+                or any(part != part.rstrip(' .') or PureWindowsPath(part).is_reserved()
+                       for part in asset.split('/') if part)):
+            raise ValueError('Invalid asset path')
+        root = Path(self.directory).resolve()
+        return asset, root, www_path(root, Path(self.translate_path(self.path)))
 
     def end_headers(self) -> None:
         path = urlparse(getattr(self, 'path', '')).path
@@ -63,6 +108,11 @@ class Handler(SimpleHTTPRequestHandler):
         if admin_buff.page_path(path):
             if not admin_buff.protect_page(self):
                 return
+        try:
+            self._static_asset()
+        except (ValueError, OSError, RuntimeError):
+            self.send_error(404)
+            return
         super().do_HEAD()
 
     def log_message(self, fmt: str, *args) -> None:
@@ -156,38 +206,35 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path in ("/", "/index.html"):
             self.path = "/index.html"
-            return super().do_GET()
+        try:
+            asset, root, file_path = self._static_asset()
+        except (ValueError, OSError, RuntimeError):
+            self.send_error(404)
+            return
 
-        file_path = WWW / path.lstrip("/")
-        if not file_path.exists():
-            # Dynamically fetch & cache any missing asset from netzone mirror
-            if path.startswith("/rez/") or path.endswith((".swf", ".png", ".jpg", ".dat", ".cub", ".xml")):
+        if not file_path.exists() and not asset.endswith('/'):
+            if asset.startswith('/rez/') or asset.endswith(('.swf', '.png', '.jpg', '.dat', '.cub', '.xml')):
+                req = Request(ASSET_MIRROR + quote(asset), headers={'User-Agent': 'Mozilla/5.0 BB-private-mirror'})
                 try:
-                    import urllib.request
-                    import ssl
-                    ctx = ssl.create_default_context()
-                    ctx.check_hostname = False
-                    ctx.verify_mode = ssl.CERT_NONE
-                    upstream_url = f"https://netzone.id.vn{path}"
-                    req = urllib.request.Request(upstream_url, headers={"User-Agent": "Mozilla/5.0 BB-private-mirror"})
-                    with urllib.request.urlopen(req, context=ctx, timeout=5) as resp:
-                        if resp.status == 200:
-                            data = resp.read()
-                            file_path.parent.mkdir(parents=True, exist_ok=True)
-                            file_path.write_bytes(data)
-                            log.info(f"[http] Proxy-cached {path} ({len(data)} bytes) from netzone")
-                            self.send_response(200)
-                            ctype = self.guess_type(str(file_path))
-                            self.send_header("Content-Type", ctype)
-                            self.send_header("Content-Length", str(len(data)))
-                            self.end_headers()
-                            self.wfile.write(data)
-                            return
-                except Exception:
-                    pass
+                    opener = build_opener(HTTPSHandler(context=ssl.create_default_context()), AssetMirrorRedirect())
+                    with opener.open(req, timeout=5) as resp:
+                        data = resp.read() if resp.status == 200 else None
+                    if data is not None:
+                        cache_asset(root, file_path, data)
+                except (OSError, HTTPException, RuntimeError, ValueError) as exc:
+                    log.debug('[http] Asset mirror could not cache %s: %s', asset, exc)
+                else:
+                    if data is not None:
+                        log.info('[http] Proxy-cached %s (%s bytes) from netzone', asset, len(data))
+                        self.send_response(200)
+                        self.send_header('Content-Type', self.guess_type(str(file_path)))
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
 
-            if path.endswith(".xml"):
-                log.warning(f"[http] Missing XML fallback for {path}")
+            if asset.endswith('.xml'):
+                log.warning('[http] Missing XML fallback for %s', asset)
                 empty_xml = b'<?xml version="1.0" encoding="utf-8"?><config><localDatas></localDatas></config>'
                 self.send_response(200)
                 self.send_header("Content-Type", "application/xml; charset=utf-8")

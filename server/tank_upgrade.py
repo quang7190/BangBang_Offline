@@ -80,22 +80,26 @@ def apply(state, message_id, payload, db):
         if not required:
             raise ValueError('Missing upgrade recipe')
         containers = inventory.load(db)
+        eligible = {item_id: [] for item_id in required}
+        for container, items in containers.items():
+            for item in items:
+                item_id = item['template_id']
+                if item_id in eligible and not (item['ext_flag'] & 2):  # USER_LOCK
+                    eligible[item_id].append((container, item))
         for item_id, count in required.items():
-            available = sum(item['count'] for items in containers.values() for item in items
-                            if item['template_id'] == item_id)
-            if available < count:
-                raise ValueError(f'Not enough material {item_id}')
-        changed = []
+            if sum(item['count'] for _, item in eligible[item_id]) < count:
+                raise ValueError(f'Not enough unlocked material {item_id}')
+        changed = set()
         for item_id, count in required.items():
-            for container, items in containers.items():
-                for item in items:
-                    if item['template_id'] != item_id or count == 0:
-                        continue
-                    taken = min(count, item['count'])
-                    item['count'] -= taken
-                    count -= taken
-                    changed.append((int(container), item.copy()))
-                items[:] = [item for item in items if item['count'] > 0]
+            for container, item in eligible[item_id]:
+                if not count:
+                    break
+                taken = min(count, item['count'])
+                item['count'] -= taken
+                count -= taken
+                changed.add(container)
+        for container in changed:
+            containers[container] = [item for item in containers[container] if item['count'] > 0]
         if message_id == 204:
             record['stth_level'] += 1
         else:
@@ -123,7 +127,7 @@ def apply(state, message_id, payload, db):
         state.update(new_state)
         # Refresh affected containers: this also removes empty stacks correctly.
         packets = [(1100, inventory.list_payload(c, containers[str(c)], 3))
-                   for c in sorted({c for c, _ in changed})]
+                   for c in sorted(map(int, changed))]
         if message_id == 203:
             # Set stars before LEVEL_UPDATE refreshes the native garage panel.
             packets.append(military_rank.update_packet(state['military_star']))

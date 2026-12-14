@@ -7,7 +7,7 @@ import {bindNativeSkillTooltip,nativeSkinGallery,SKIN_QUALITIES,SKIN_COLORS,
  * by instance UUID and renders only acknowledged meta state. Combat is untouched.
  */
 import { element, actionButton, assetImage, nativeText, numberText, note } from './m8_ui_helpers.js';
-import { inventoryCount } from './m8_meta_state.js';
+import { upgradeMaterialCount } from './m8_meta_state.js';
 import {M88TankLevelEffect,acknowledgedTankAdvance,prepareTankLevelEffect} from './m88_tank_level_fx.js';
 import {renderHaloDialog} from './m812_halos.js';
 import {TANK_SKIN_CLOSE_LAYOUT as SKIN_CLOSE} from './m81330_room_layout.js';
@@ -71,7 +71,7 @@ export function tankProgression(catalog, tank, meta) {
     nextTank = { ...tank, level: tank.level + 1, strengthenLevel: 0, strengthenCount: 0, exp: 0 };
   }
   if (rate !== 100 || !recipe?.length) return unavailable('Công thức nâng cấp hiện chưa được máy chủ hỗ trợ.');
-  const costs = recipe.map((cost) => ({ ...cost, owned: inventoryCount(meta, cost.itemId) }));
+  const costs = recipe.map((cost) => ({ ...cost, owned: upgradeMaterialCount(meta, cost.itemId) }));
   return { kind, reason: '', costs, affordable: costs.every((cost) => cost.owned >= cost.count), nextTank, successRate: rate };
 }
 
@@ -554,7 +554,7 @@ export class M8Garage {
       }}));
     });
     if(progress.costs.length<3)placeImage('upgrade.wayTip',451,371);
-    const message = this.status || (!progress.affordable ? 'Chưa đủ nguyên liệu.' : '');
+    const message = this.status || (!progress.affordable ? 'Chưa đủ nguyên liệu không khóa.' : '');
     const status = textBlock(message, 25, 315, 580, { fontSize: '11px', textAlign: 'center',color:'#fff',lineHeight:'14px' });
     status.classList.add('m85-upgrade-status');
     status.setAttribute('role', 'status'); dialog.append(status);
@@ -568,7 +568,7 @@ export class M8Garage {
         const current=this.snapshot?.meta?.tanks?.find(row=>row.uuid===tank.uuid);
         const latest=current&&tankProgression(this.catalog,current,this.snapshot.meta);
         if(!latest||!['advance','strengthen'].includes(latest.kind))return;
-        if(!latest.affordable){this.status=`Chưa đủ nguyên liệu. ${materialShortageText(latest.costs,this.catalog)}`;this.render();return;}
+        if(!latest.affordable){this.status=`Chưa đủ nguyên liệu không khóa. ${materialShortageText(latest.costs,this.catalog)}`;this.render();return;}
         const before={...current};
         this.perform(()=>latest.kind==='advance'?this.client.advanceTank(tank.uuid):this.client.strengthenTank(tank.uuid),
           latest.kind==='advance'?'Máy chủ đã xác nhận nâng cấp tank.':'Máy chủ đã xác nhận cường hóa tank.',

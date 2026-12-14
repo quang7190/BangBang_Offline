@@ -175,6 +175,7 @@ class BattleArena:
         self.rng = rng or random.Random()
         self.scene_id = state['battle']['scene_id']
         self.geometry = BattleMap(state['room'].get('map_id', 101))
+        self.is_pvp = self.geometry.id not in PVE_MAPS and self.geometry.id != 40002
         self.tank_test = self.geometry.id==7 and state['room'].get('tank_test',False)
         self.bot_attacks = bot_attacks and not self.tank_test
         self.serial, self.event_serial = serial_start, 0
@@ -578,6 +579,7 @@ class TankActions:
         self.position = self.spawn = spawn
         self.motion = None
         self.motion_kind = 0
+        self.pending_walk = None
         self.hp = self.max_hp = D(self.stats['iHp'])
         self.info['hp'] = self.info['max_hp'] = int(self.hp)
         self.generation = 0
@@ -1624,6 +1626,18 @@ class TankActions:
         return packets
 
     def _event(self, now, kind, data):
+        if kind == 'walk_followup':
+            walk, = data
+            if self.pending_walk is not walk:
+                return []
+            self.pending_walk = None
+            if (self.motion != walk['motion'] or self.generation != walk['generation']
+                    or not self.arena.input_open(now, self) or self.blocked('move', now)):
+                return []
+            speed = self._speed(now)
+            if speed > 0:
+                return self._walk_step(self.position_at(now), walk['direction'], speed, now)
+            return []
         if kind in ('world_boss_beam','world_boss_beam_end'):
             from world_boss_mode import player_event
             return player_event(self,now,kind,data)
@@ -1670,6 +1684,68 @@ class TankActions:
     def on_bullet_hit(self, flight, target, now):
         return []
 
+    def _walk_step(self, start, direction, speed, now):
+        water = self.arena.water_rects(now)
+        geometry = self.arena.geometry
+        if not geometry.can_walk_to(start) or rect_contact(start, start, water, 35.999) is not None:
+            # Water walls and interrupted skills can leave an invalid pose.
+            # Recover from the server's current pose, even for legacy inputs.
+            current = self.position_at(now)
+            if rect_contact(current, current, water, 35.999) is not None:
+                occupied = [a.position_at(now) for a in self.arena.actors.values() if a is not self and a.alive]
+                current = self.arena.free_position(current, now, occupied=occupied) or current
+            if not geometry.can_walk_to(current):
+                occupied = [a.position_at(now) for a in self.arena.actors.values()
+                            if a is not self and a.alive and not a.info.get('map_object')]
+                current = geometry.recover_walk_position(current, water, occupied) or current
+            self.position, self.motion = current, None
+            return [stop_move(self.scene_id, self.id, current)]
+        if direction is None:
+            # Only the sender's prediction disagreed with the server.
+            return [private(self, stop_move(self.scene_id, self.id, start))]
+        dx, dy = DIRECTIONS[direction]
+        dest = (start[0] + 24 * dx, start[1] + 24 * dy)
+        end = geometry.walk_end(start, dest, water)
+        if end != dest:
+            if not geometry.can_walk_to(end):
+                end = self.arena.clip_motion(start, end, now)
+            self.position, self.motion = end, None
+            return [scene(moves=(self._move_event(end, 0, 5),))]
+        distance = math.dist(start, end)
+        # Native clients truncate both distance and duration on each walk.
+        # Use that cadence for PvP so diagonal prediction does not drift.
+        duration = max(1, int(distance) * 1000 // speed if self.arena.is_pvp
+                       else round(distance * 1000 / speed))
+        self.position, self.motion = end, (start, end, now, now + duration)
+        self.motion_kind = 0
+        if self.arena.state.get('multiplayer_players') and human(self):
+            packet = stop_move(self.scene_id, self.id, end) if direction == 8 else scene(moves=(
+                struct.pack('<IhhhBB', self.id, *start, speed, direction, 0),))
+            return [other_viewers(self, packet)]
+        return []
+
+    def _request_pvp_walk(self, reported, direction, speed, now):
+        motion = self.motion
+        if motion and motion[3] > now:
+            # A predicted client can finish walking before the next server tick.
+            # Keep at most one next step, which starts at the authoritative end.
+            if self.motion_kind or (self.pending_walk and self.pending_walk['motion'] == motion):
+                return []
+            expected = motion[1]
+            current_step_end = motion[3]
+        else:
+            expected = self.position_at(now)
+            current_step_end = now
+        expected = tuple(round(value) for value in expected)
+        if reported != expected:
+            direction = None
+        if current_step_end == now:
+            return self._walk_step(expected, direction, speed, now)
+        walk = dict(motion=motion, generation=self.generation, direction=direction)
+        self.pending_walk = walk
+        self._queue(current_step_end, 'walk_followup', walk)
+        return []
+
     def handle(self, message, payload):
         now = self.clock()
         packets = self.arena.tick(now)
@@ -1677,59 +1753,27 @@ class TankActions:
             return packets
         if message==501 and len(payload)>=9:
             x,y,direction,scene_id = struct.unpack_from('<HHBI',payload)
-            if scene_id!=self.scene_id or direction>8 or not self._inside((x,y)) or self.blocked('move',now):
+            if scene_id!=self.scene_id or direction>8 or self.blocked('move',now):
                 return packets
-            dx,dy = DIRECTIONS[direction]
-            dest = x+24*dx,y+24*dy
-            if self._speed(now)>0:
-                start=(x,y)
-                water=self.arena.water_rects(now)
-                if (not self.arena.geometry.can_walk_to(start)
-                        or rect_contact(start,start,water,35.999) is not None):
-                    # C501 can predate a water-wall displacement or a skill
-                    # interrupted while crossing static terrain. Never restore
-                    # its now-invalid origin after the authoritative safe stop.
-                    # Native walking uses grid samples, not continuous dash
-                    # clearance, so legal off-grid corner poses remain valid.
-                    # Keep the authoritative displacement and ask the client to
-                    # retry from there, without changing wall/skill collision.
-                    current=self.position_at(now)
-                    if rect_contact(current,current,water,35.999) is not None:
-                        occupied=[a.position_at(now) for a in self.arena.actors.values()
-                                  if a is not self and a.alive]
-                        current=self.arena.free_position(current,now,occupied=occupied) or current
-                    if not self.arena.geometry.can_walk_to(current):
-                        occupied=[a.position_at(now) for a in self.arena.actors.values()
-                                  if a is not self and a.alive and not a.info.get('map_object')]
-                        current=self.arena.geometry.recover_walk_position(current,water,occupied) or current
-                    self.position,self.motion=current,None
-                    packets.append(stop_move(self.scene_id,self.id,current))
-                    return packets
-                end=self.arena.geometry.walk_end(start,dest,water)
-                if end==dest:
-                    duration=max(1,round(math.dist(start,end)*1000/self._speed(now)))
-                    self.position,self.motion=end,(start,end,now,now+duration)
-                    self.motion_kind=0
-                    if self.arena.state.get('multiplayer_players') and human(self):
-                        packet=stop_move(self.scene_id,self.id,end) if direction==8 else scene(moves=(
-                            struct.pack('<IhhhBB',self.id,*start,self._speed(now),direction,0),))
-                        packets.append(other_viewers(self,packet))
-                else:
-                    # Correct genuinely blocked steps only. Walking uses the
-                    # same grid rule as SelfTank, not the stricter dash landing.
-                    if not self.arena.geometry.can_walk_to(end):
-                        end=self.arena.clip_motion(start,end,now)
-                    self.position,self.motion = end,None
-                    packets.append(scene(moves=(self._move_event(self.position,0,5),)))
+            speed = self._speed(now)
+            if speed > 0:
+                if self.arena.is_pvp:
+                    packets.extend(self._request_pvp_walk((x, y), direction, speed, now))
+                elif self._inside((x, y)):
+                    packets.extend(self._walk_step((x, y), direction, speed, now))
             return packets
         if message==503 and len(payload)>=13:
             scene_id,target,slot,x,y = struct.unpack_from('<IIBhh',payload)
             start = self.position_at(now)
         elif message==510 and len(payload)>=12:
             scene_id,sx,sy,x,y = struct.unpack_from('<Ihhhh',payload)
-            if not self._inside((sx,sy)):
+            target, slot = 0, 0
+            if self.arena.is_pvp:
+                start = self.position_at(now)
+            elif self._inside((sx,sy)):
+                start = self.arena.geometry.clamp_tank_position((sx,sy))
+            else:
                 return packets
-            start,target,slot = self.arena.geometry.clamp_tank_position((sx,sy)),0,0
             if scene_id==self.scene_id and not self.blocked('attack',now):
                 water=self.arena.water_rects(now)
                 crossing=self.motion and self.motion_kind and self.motion[3]>now
@@ -1741,6 +1785,8 @@ class TankActions:
                     return packets
                 if (not crossing and (not self.arena.geometry.can_walk_to(start)
                         or rect_contact(start,start,water,35.999) is not None)):
+                    if self.arena.is_pvp:
+                        return packets
                     current=self.position_at(now)
                     if (self.arena.geometry.can_walk_to(current)
                             and rect_contact(current,current,water,35.999) is None):

@@ -196,10 +196,14 @@ export function snapshotMetaState(state) {
     lastSystemMessage: state.lastSystemMessage ? { ...state.lastSystemMessage, params: state.lastSystemMessage.params.slice() } : null };
 }
 
-export function inventoryCount(state, itemId) {
+export function upgradeMaterialCount(state, itemId) {
   let count = 0;
   for (const container of Object.values(state?.containers || {})) {
-    for (const item of container.items || []) if (item.templateId === itemId && Number.isInteger(item.count)) count += item.count;
+    for (const item of container.items || []) {
+      if (item.templateId === itemId && Number.isInteger(item.count) && !(item.extFlag & 2)) {
+        count += item.count;
+      }
+    }
   }
   return count;
 }

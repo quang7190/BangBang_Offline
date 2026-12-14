@@ -80,8 +80,10 @@ def active_buff_effect_types(templates):
             for template in templates}
 
 
-def tank_stats(tank_id, level, strength=0):
+def tank_stats(tank_id, level, strength=0, *, overrides=None):
     stats = table_row('TankUpTemplate_table.xml', nTankId=tank_id, nLevel=level)
+    if overrides:
+        stats.update((key, str(value)) for key, value in overrides.items())
     if strength:
         row = table_row('TankStrengthenTemplate_table.xml', nTankId=tank_id,
                         nTankLevel=level, nLevel=strength)

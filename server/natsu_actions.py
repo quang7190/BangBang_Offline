@@ -14,6 +14,8 @@ AURA_BUFFS = (365402,365403,365404,365405,365406,365407)
 
 
 class NatsuActions(TankActions):
+    balance_phases = {1: ('windup',), 2: ('aura',), 10: ('dash',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.power_stacks = 0
@@ -136,9 +138,12 @@ class NatsuActions(TankActions):
             for template in ((365604,365303) if enhanced else (365303,365304,365305)):
                 packets.extend(self._buff(template,now))
             return packets
-        if kind=='natsu_aura':
-            cast,index = data
+        if kind in ('natsu_aura','natsu_aura_end'):
+            cast = data[0]
             if self.aura is not cast or not self.alive or self.generation!=cast['generation']:
+                return []
+            if kind=='natsu_aura_end':
+                self.aura = None
                 return []
             center = self.position_at(now)
             packets = [scene(skills=(self._skill_event(365801,center,center,self.id),))]
@@ -146,10 +151,12 @@ class NatsuActions(TankActions):
                 multiplier = D('.75') if math.dist(center,target.position_at(now))<=120 else D('.5')
                 packets.extend(self.damage(cast['power']*multiplier,now,target=target,school='energy',periodic=True)[0])
             packets.extend(self.restore_hp((self.max_hp-self.hp)*D('.03'),now))
-            if index==16:
+            if now==cast['end']:
                 self.aura = None
+            elif now+500<=cast['end']:
+                self._queue(now+500,kind,cast)
             else:
-                self._queue(now+500,kind,cast,index+1)
+                self._queue(cast['end'],'natsu_aura_end',cast)
             return packets
         return super()._event(now,kind,data)
 
@@ -169,7 +176,7 @@ class NatsuActions(TankActions):
             self.ready = dict(slot=1,skill=skill,dest=dest,power=power,generation=self.generation,enhanced=enhanced)
             body,stopped = prepare_displacement(self,now,interrupt=False)
             self.position,self.motion = body if stopped else start,None
-            self._queue(now+100,'natsu_flame',self.ready)
+            self._queue(now+self._phase_duration('windup',100),'natsu_flame',self.ready)
             packets.append(scene(skills=(self._skill_event(skill,start,dest,ready=1),)))
             packets.extend(self.sync_speed(now)+stopped)
         elif slot==10:
@@ -177,19 +184,21 @@ class NatsuActions(TankActions):
                 dest = point_at(start,dest,336/math.dist(start,dest))
             body,stopped=prepare_displacement(self,now,interrupt=False)
             body=body if stopped else start
-            duration = self._set_motion(body,dest,600,now,kind=3)
+            speed = self._dash_speed(600)
+            duration = self._set_motion(body,dest,speed,now,kind=3)
             self.forced_until = now+duration
             self.dash = dict(power=power,generation=self.generation,enhanced=enhanced,
                              buff=365601 if enhanced else 365301)
             self._queue(now+duration,'natsu_arrive',self.dash)
             packets.extend(self._buff(self.dash['buff'],now,duration=duration))
             packets.extend(stopped)
-            packets.append(scene(moves=(self._move_event(self.motion[1],600,3),)))
+            packets.append(scene(moves=(self._move_event(self.motion[1],speed,3),)))
             packets.extend(self.sync_speed(now))
         else:
-            self.aura = dict(power=power,generation=self.generation,end=now+8000)
+            duration = self._phase_duration('aura',8000)
+            self.aura = dict(power=power,generation=self.generation,end=now+duration)
             for template in AURA_BUFFS:
-                packets.extend(self._buff(template,now))
+                packets.extend(self._buff(template,now,duration=duration))
             packets.extend(self._slots())
-            self._queue(now+500,'natsu_aura',self.aura,1)
+            self._queue(now+500,'natsu_aura',self.aura)
         return packets+[self._cooldown(slot)]

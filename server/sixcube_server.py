@@ -872,7 +872,9 @@ def _client_handler(conn: socket.socket, addr) -> None:
         if not resuming:
             session_state['guild_build']=guilds.battle_build(world_db)
             session_state['booster_build']=boosters.battle_build(world_db,r)
-            session_state["battle"] = {"scene_id": r["room_id"], "loaded": 0, "entered": False}
+            from combat_balance import snapshot as balance_snapshot
+            session_state["battle"] = {"scene_id": r["room_id"], "loaded": 0, "entered": False,
+                                       "combat_balance": balance_snapshot(world_db)}
             from bot_policy import prepare_match
             prepare_match(session_state)
             if r.get('room_type')==4:
@@ -1707,7 +1709,9 @@ def _client_handler(conn: socket.socket, addr) -> None:
                                 session_state['military_star']=military_rank.stars(world_db)
                                 session_state['military_build']=military_rank.build(session_state['military_star'])
                                 # Guild/booster builds were frozen before S1705.
-                            actions = restore_arena(session_state,saved_arena) if saved_arena else BattleArena(session_state,bot_attacks=True)
+                            actions = (restore_arena(session_state, saved_arena) if saved_arena else
+                                       BattleArena(session_state, bot_attacks=True,
+                                                   balance=battle.get('combat_balance', {})))
                             if actions.geometry.id==world_boss_store.MAP:
                                 from world_boss_mode import synchronize
                                 synchronize(actions,world_boss_store.current(world_db),world_boss_store.now_ms())

@@ -12,6 +12,8 @@ R_USE_INTERVAL_MS = 1500  # User choice over raw2000ms.
 
 
 class QuanVuActions(TankActions):
+    balance_phases = {1: ('dash',)}
+
     def __init__(self, arena, ident, info, camp, spawn):
         super().__init__(arena, ident, info, camp, spawn)
         self.skills = {i: _table_row("SkillTemplate_table.xml", nId=i)
@@ -121,7 +123,7 @@ class QuanVuActions(TankActions):
             recharge = int(self.skills[331221]["iCoolTime"])
             while self.r_count < maximum and now >= self.r_next_charge:
                 self.r_count += 1
-                self.r_next_charge += self.skill_cooldown(recharge)
+                self.r_next_charge += self.skill_cooldown(recharge, recharge_slot=10)
             if self.r_count == maximum:
                 self.r_next_charge = 0
             packets.append(self._cooldown(10))
@@ -169,7 +171,7 @@ class QuanVuActions(TankActions):
             length = min(distance, int(self.skills[331201]["iRange"]))
             dest = tuple(round(a + (b - a) * length / distance) for a, b in zip(start, dest))
             # Description explicitly allows E's dash through map obstructions.
-            speed = int(float(self.dash_effect["fEffectVal"]))
+            speed = self._dash_speed(int(float(self.dash_effect["fEffectVal"])))
             duration = self._set_motion(start, dest, speed, now, kind=3)
             dest = self.motion[1]
             self.forced_until = now + duration
@@ -189,7 +191,7 @@ class QuanVuActions(TankActions):
             self.r_count -= 1
             self.cooldowns[10] = now + self.skill_cooldown(R_USE_INTERVAL_MS, 10)
             if not self.r_next_charge:
-                self.r_next_charge = now + self.skill_cooldown(int(self.skills[331221]["iCoolTime"]))
+                self.r_next_charge = now + self.skill_cooldown(int(self.skills[331221]["iCoolTime"]), recharge_slot=10)
             packets.extend((scene(skills=(self._skill_event(331221, start, start, self.id),)),
                             self._cooldown(10)))
             any_damage=False

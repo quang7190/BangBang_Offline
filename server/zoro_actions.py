@@ -12,6 +12,8 @@ SLOTS={0:351100,1:351201,2:351301,10:351401}
 
 
 class ZoroActions(TankActions):
+    balance_phases = {1: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.ready=None
@@ -149,7 +151,7 @@ class ZoroActions(TankActions):
         packets=[]
         while self.space_next_charge and self.space_next_charge<=now:
             self.space_count=min(3,self.space_count+1)
-            self.space_next_charge=self.space_next_charge+self.skill_cooldown(10000) if self.space_count<3 else 0
+            self.space_next_charge=self.space_next_charge+self.skill_cooldown(10000, recharge_slot=2) if self.space_count<3 else 0
             packets.append(self._cooldown(2))
         if (self.ready and self.skill_sealed(1,now)) or (self.has_buff(351401,now) and self.skill_sealed(10,now)):
             packets.extend(self.interrupt(now))
@@ -166,7 +168,7 @@ class ZoroActions(TankActions):
         if slot==2:
             self.space_count-=1
             if not self.space_next_charge:
-                self.space_next_charge=now+self.skill_cooldown(10000)
+                self.space_next_charge=now+self.skill_cooldown(10000, recharge_slot=2)
         packets=[self._cooldown(slot)]
         if slot==0:
             scatter=self.has_buff(351204,now) and self.scatter_count>0
@@ -187,5 +189,5 @@ class ZoroActions(TankActions):
         body,stopped=prepare_displacement(self,now,interrupt=False)
         self.position,self.motion=body if stopped else start,None
         self.ready=dict(slot=1,start=start,dest=aimed(start,dest,456,fixed=True),power=power,generation=self.generation)
-        self._queue(now+50,'zoro_blink',self.ready)
+        self._queue(now+self._phase_duration('windup',50),'zoro_blink',self.ready)
         return packets+[scene(skills=(self._skill_event(351201,start,self.ready['dest'],ready=1),))]+self.sync_speed(now)+stopped

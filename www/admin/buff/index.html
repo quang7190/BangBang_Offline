@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Bang Bang · Tiếp tế qua thư</title>
   <link rel="stylesheet" href="./admin.css?v=m81331">
-  <link rel="stylesheet" href="./accounts.css?v=m81331">
+  <link rel="stylesheet" href="./accounts.css?v=combat-balance-1">
 </head>
 <body>
   <header class="topbar">
@@ -47,6 +47,27 @@
           </div>
         </div>
       </details>
+      <details id="balance-panel" class="accounts-block">
+        <summary><strong>Cân bằng tank và skill</strong><span>Chỉ số gốc · Sát thương · Hồi chiêu · Hiệu ứng</span></summary>
+        <div class="account-content">
+          <p>Áp dụng ngay cho trận bắt đầu sau khi lưu. Trận đã bắt đầu giữ cấu hình đã chốt.</p>
+          <form id="balance-form" class="panel">
+            <div class="balance-fields">
+              <label>Tank<select id="balance-tank" required></select></label>
+              <label>Mục điều chỉnh<select id="balance-kind"><option value="tanks">Chỉ số gốc</option><option value="skills">Kỹ năng</option></select></label>
+              <label><span id="balance-index-label">Cấp tank</span><select id="balance-index" required></select></label>
+            </div>
+            <p id="balance-help" class="muted small"></p>
+            <div id="balance-fields" class="balance-fields"></div>
+            <div class="preview-actions">
+              <button id="balance-reload" type="button" class="quiet" disabled>Tải lại</button>
+              <button id="balance-reset" type="button" class="quiet" disabled>Về mặc định</button>
+              <button id="balance-save" type="submit" class="primary" disabled>Lưu cân bằng</button>
+            </div>
+            <p id="balance-status" class="notice" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </details>
       <section class="panel" aria-label="Chẩn đoán server"><h3>Ghi log chẩn đoán</h3><p id="logging-status" role="status" aria-live="polite">Đang kiểm tra…</p><button id="logging-toggle" type="button" disabled>Bật ghi log</button><p class="muted small">Mặc định tắt khi mở server. Bật khi cần tìm lỗi; file nằm ở data/packet_log. Tắt sẽ ngừng ghi, giữ file đã có. Tối đa khoảng 15 MB.</p></section>
       <p id="global-message" class="notice" role="status" aria-live="polite"></p>
       <section id="pending-banner" class="pending-banner" hidden aria-labelledby="pending-title"><div><h3 id="pending-title">Cần xác nhận kết quả gửi</h3><p id="pending-message"></p><code id="pending-key"></code></div><div class="pending-actions"><button id="retry-send" type="button" class="primary">Kiểm tra / gửi lại cùng mã</button><button id="renew-preview" type="button" class="quiet" hidden>Làm mới xác nhận, giữ mã gửi</button></div></section>
@@ -73,6 +94,6 @@
     </div>
   </main>
   <script type="module" src="./accounts.js?v=m81331"></script>
-  <script type="module" src="./admin.js?v=portable-log-1"></script>
+  <script type="module" src="./admin.js?v=combat-balance-1"></script>
 </body>
 </html>

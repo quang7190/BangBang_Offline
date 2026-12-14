@@ -19,6 +19,7 @@ from combat_geometry import actor_contact, circle_contact, point_at, rect_contac
 from combat_math import D, Shield, apply_damage, damage_amount, heal, quantize
 from combat_protocol import move_event, skill_event, scene, stop_move
 from battle_participants import human, private, other_viewers
+import combat_balance
 
 SUPPORTED_TANKS = {10000094, 10000097, 10000113, 10000056, 10000019, 10000001, 10000003, 10000029, 10000032, 10000033,
                    10000031, 10000002, 10000008, 10000038, 10000039, 10000047, 10000041, 10000043,
@@ -166,7 +167,7 @@ def tank_action_classes():
 
 
 class BattleArena:
-    def __init__(self, state, clock=None, rng=None, *, bot_attacks=False, serial_start=0):
+    def __init__(self, state, clock=None, rng=None, *, bot_attacks=False, serial_start=0, balance=None):
         self.bot_attacks = bot_attacks
         classes = tank_action_classes()
         self.state = state
@@ -174,6 +175,10 @@ class BattleArena:
         self.clock = clock or (lambda: time.time_ns() // 1_000_000)
         self.rng = rng or random.Random()
         self.scene_id = state['battle']['scene_id']
+        if balance is None:
+            balance = state['battle'].get('combat_balance')
+        self.balance = combat_balance.snapshot() if balance is None else balance
+        self.balance_cast = None
         self.geometry = BattleMap(state['room'].get('map_id', 101))
         self.is_pvp = self.geometry.id not in PVE_MAPS and self.geometry.id != 40002
         self.tank_test = self.geometry.id==7 and state['room'].get('tank_test',False)
@@ -319,6 +324,9 @@ class BattleArena:
 
     def queue(self, due, callback, *args):
         self.event_serial += 1
+        origin = self.balance_cast
+        if origin is not None and getattr(callback.__self__, 'id', None) == origin[0]:
+            args = combat_balance.CastArgs(args, origin)
         heapq.heappush(self.pending, (due, self.event_serial, callback, args))
 
     def water_rects(self,now):
@@ -421,6 +429,8 @@ class BattleArena:
             self.damage_context = flight.get('attack_key',(owner,order)) if flight else (owner,order)
             self.current_flight = flight
             self.event_now = due
+            previous_cast = self.balance_cast
+            self.balance_cast = getattr(args, 'origin', None)
             try:
                 if self._aquaman_absorbs(owner,flight,due):
                     packets.append(scene(expired_bullets=(struct.pack('<I',flight['id']),)))
@@ -441,6 +451,7 @@ class BattleArena:
                 self.damage_context = None
                 self.current_flight = None
                 self.event_now = None
+                self.balance_cast = previous_cast
             if self.geometry.id in (30,40) and (not self.pending or self.pending[0][0]>due):
                 from death_mode import check_round
                 result=check_round(self,due)
@@ -561,7 +572,7 @@ class TankActions:
         self.arena, self.state, self.clock = arena, getattr(arena,'human_states',{}).get(ident,arena.state), arena.clock
         self.id, self.info, self.camp = ident, info, camp
         self.scene_id = arena.scene_id
-        self.stats = tank_stats(info['tank_id'],info['tank_level'],info.get('tank_strength',0))
+        self.stats = self.base_stats()
         from crystal_combat import apply_flat
         from bot_loadouts import eligible
         if eligible(ident, info):
@@ -608,6 +619,40 @@ class TankActions:
         if self.id in (1,2):
             return self.arena.actors[3-self.id]
         return next(a for a in self.arena.actors.values() if a.camp!=self.camp)
+
+    def base_stats(self):
+        tank, level = self.info['tank_id'], self.info['tank_level']
+        overrides = None if self.info.get('npc_template') else combat_balance.tank_overrides(
+            self.arena.balance, tank, level)
+        return tank_stats(tank, level, self.info.get('tank_strength', 0), overrides=overrides)
+
+    def cast_with_balance(self, slot, start, dest, target, now):
+        arena = self.arena
+        previous = arena.balance_cast
+        tank = self.info['tank_id']
+        arena.balance_cast = (self.id, tank, slot) if not self.info.get('npc_template') and (
+            combat_balance.skill_overrides(arena.balance, tank, slot)) else None
+        try:
+            return self.cast(slot, start, dest, target, now)
+        finally:
+            arena.balance_cast = previous
+
+    def _cast_percent(self, field):
+        origin = self.arena.balance_cast
+        if origin is None or origin[:2] != (self.id, self.info['tank_id']):
+            return 100
+        return combat_balance.skill_overrides(self.arena.balance, origin[1], origin[2]).get(field, 100)
+
+    def _phase_duration(self, field, duration):
+        return max(1, round(duration*self._cast_percent(field)/100)) if duration > 0 else duration
+
+    def _dash_speed(self, speed):
+        # Retain the destination and send the same speed used by collision timing.
+        return min(32767, max(1, round(speed*100/self._cast_percent('dash'))))
+
+    def _aura_buff(self, template, now):
+        duration = int(table_row('BuffTemplate_table.xml',nBuffId=template)['iPersistTime'])
+        return self._buff(template,now,duration=self._phase_duration('aura',duration))
 
     @property
     def alive(self):
@@ -899,7 +944,7 @@ class TankActions:
                     return True
         return False
 
-    def _buff(self, template, now, owner=None, *, duration=None, stacks=None, refresh=False):
+    def _buff(self, template, now, owner=None, *, duration=None, stacks=None, refresh=False, shield=False):
         target = self if owner is None else self.arena.actors[owner]
         if not target.alive or target.in_stasis():
             return []
@@ -916,6 +961,10 @@ class TankActions:
         if self.defense_buff(template) and (target.has_buff(416315,now) or target.has_buff(416323,now)):
             return []
         duration = int(row['iPersistTime']) if duration is None else duration
+        if duration > 0 and (shield or harmful and is_cc):
+            percent = self._cast_percent('effect')
+            if percent != 100:
+                duration = max(1, round(duration * percent / 100))
         if harmful and is_cc and duration>0 and target.has_buff(357103,now):
             duration = round(duration*1.25)
         if harmful and is_cc and duration>0 and target.has_buff(323402,now):
@@ -1059,7 +1108,7 @@ class TankActions:
         if self.has_buff(361112,now):
             amount *= D('.7')
         previous_version = self.buff_versions.get(template)
-        packets = (caster or self)._buff(template,now,self.id,duration=duration)
+        packets = (caster or self)._buff(template,now,self.id,duration=duration,shield=True)
         if self.buff_versions.get(template) == previous_version:
             return packets  # A rejected buff must not create/refresh shield HP.
         end = self.active_buffs[(self.id,template)][1]
@@ -1078,8 +1127,13 @@ class TankActions:
         if getattr(self,'ledger',None):return self.defer_heal(result.potential_heal,now)
         return self.commit_hp(result.hp_after,now) if result.effective_heal else []
 
-    def skill_cooldown(self, duration, slot=None):
+    def skill_cooldown(self, duration, slot=None, *, recharge_slot=None):
         from crystal_combat import cooldown as build_cooldown
+        edited_slot = slot if recharge_slot is None else recharge_slot
+        if edited_slot in combat_balance.SLOT_NAMES:
+            overrides = combat_balance.skill_overrides(self.arena.balance, self.info['tank_id'], edited_slot)
+            if overrides and 'cooldown' in overrides and duration > 0:
+                duration = max(1, round(duration * overrides['cooldown'] / 100))
         return build_cooldown(self,duration,slot)
 
     def commit_hp(self, hp, now, *, critical=False):
@@ -1180,6 +1234,10 @@ class TankActions:
         if not allow_friendly and (target.info.get('map_object') or target.info.get('totem') or target.info.get('bomb_cart')) and target.camp==self.camp:return [],False
         if not target.alive or target.in_stasis():
             return [], False
+        if not reflected and resolved_damage is None:
+            percent = self._cast_percent('damage')
+            if percent != 100:
+                raw = D(raw) * percent / 100
         armor, pen = ('iArmor','iCentesis') if school=='physical' else ('iEgArmor','iEgCtsis')
         reductions = [D('.5')] if not basic and target.has_buff(331224,now) else []
         if not basic and target.has_buff(510720,now):reductions.append(D('.5'))
@@ -1810,7 +1868,7 @@ class TankActions:
                     from world_boss_mode import cast_energy
                     cast_packets = cast_energy(self,(x,y),now)
                 else:
-                    cast_packets = guild_cast(self,(x,y),target,now) if slot==4 else self.cast(slot,start,(x,y),target,now)
+                    cast_packets = guild_cast(self,(x,y),target,now) if slot==4 else self.cast_with_balance(slot,start,(x,y),target,now)
                 if cast_packets:self.pk_safe_until=0
                 if cast_packets and self.has_buff(510501,now) and self.buff_versions.get(510501)==stealth_version:
                     packets.extend(break_stealth(self,now))

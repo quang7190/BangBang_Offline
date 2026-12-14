@@ -48,7 +48,7 @@ class FoxActions(TankActions):
             while getattr(self,clock) and getattr(self,clock)<=now:
                 count = min(3,getattr(self,field)+1)
                 setattr(self,field,count)
-                setattr(self,clock,getattr(self,clock)+self.skill_cooldown(6000) if count<3 else 0)
+                setattr(self,clock,getattr(self,clock)+self.skill_cooldown(6000, recharge_slot=slot) if count<3 else 0)
                 packets.append(self._cooldown(slot))
         return packets+super().update(now)
 
@@ -193,7 +193,7 @@ class FoxActions(TankActions):
         if slot==1:
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(6000)
+                self.e_next_charge = now+self.skill_cooldown(6000, recharge_slot=1)
             cast = dict(counts={},generation=self.generation)
             theta = math.atan2(dest[1]-start[1],dest[0]-start[0])
             packets = [self._cooldown(1)]
@@ -204,7 +204,7 @@ class FoxActions(TankActions):
             return packets
         self.space_count -= 1
         if not self.space_next_charge:
-            self.space_next_charge = now+self.skill_cooldown(6000)
+            self.space_next_charge = now+self.skill_cooldown(6000, recharge_slot=2)
         dest = point_at(start,dest,min(1,336/math.dist(start,dest)))
         self.position,self.motion = start,None
         cast = self.ready = dict(slot=2,dest=dest,power=power,generation=self.generation)

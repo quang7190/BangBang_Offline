@@ -40,7 +40,7 @@ class JokerActions(TankActions):
         packets = []
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count = min(3,self.e_count+1)
-            self.e_next_charge = self.e_next_charge+self.skill_cooldown(8000) if self.e_count<3 else 0
+            self.e_next_charge = self.e_next_charge+self.skill_cooldown(8000, recharge_slot=1) if self.e_count<3 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -138,7 +138,7 @@ class JokerActions(TankActions):
         if slot==1:
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(8000)
+                self.e_next_charge = now+self.skill_cooldown(8000, recharge_slot=1)
             ident,packet = self.add_object(451201,dest)
             packets.append(packet)
             self._queue(now+1000,'joker_box',dict(id=ident,pos=dest,power=power,generation=self.generation))

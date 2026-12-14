@@ -43,7 +43,7 @@ class KanekiActions(TankActions):
         packets=[]
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count=min(2,self.r_count+1)
-            self.r_next_charge=self.r_next_charge+self.skill_cooldown(10000) if self.r_count<2 else 0
+            self.r_next_charge=self.r_next_charge+self.skill_cooldown(10000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         live={args[1][0].get('attack_key') for _,_,callback,args in self.arena.pending
               if callback.__name__=='_event' and args[0]=='flight'}
@@ -97,7 +97,7 @@ class KanekiActions(TankActions):
             packets.extend(self.shoot(350211,start,dest,now,D(0),school='physical',through_walls=True,power=power))
         elif slot==10:
             self.r_count-=1
-            if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(10000)
+            if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(10000, recharge_slot=10)
             raw=power*D('1.64')+(self.max_hp-self.hp)*D('.1')
             for target in enemies(self,area=True):
                 if not in_cone(target.position_at(now),start,dest,408,60):continue

@@ -13,6 +13,8 @@ SLOTS = {0:304100, 1:304201, 2:304301, 10:304401}
 
 
 class ChopperActions(TankActions):
+    balance_phases = {2: ('aura',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.skills = {i:table_row('SkillTemplate_table.xml',nId=i) for i in SLOTS.values()}
@@ -51,7 +53,7 @@ class ChopperActions(TankActions):
         if self.r_next_charge and now>=self.r_next_charge:
             while self.r_count<2 and now>=self.r_next_charge:
                 self.r_count += 1
-                self.r_next_charge += self.skill_cooldown(8000)
+                self.r_next_charge += self.skill_cooldown(8000, recharge_slot=10)
             if self.r_count==2:
                 self.r_next_charge = 0
             packets.append(self._cooldown(10))
@@ -61,15 +63,16 @@ class ChopperActions(TankActions):
         if kind=='shield_return':
             generation,epoch = data
             return self.on_spawn(now) if self.alive and self.generation==generation and self.shield_epoch==epoch else []
-        if kind=='heal_aura':
+        if kind in ('heal_aura','heal_aura_end'):
             cast, = data
             if self.aura is not cast or not self.alive or self.generation!=cast['generation']:
                 return []
             packets = []
-            for target in self.arena.actors.values():
-                if target.alive and target.camp==self.camp and math.dist(self.position_at(now),target.position_at(now))<=300:
-                    packets.extend(target.restore_hp(cast['power']*D('.7'),now))
-                    packets.extend(self._buff(304312,now,target.id))
+            if kind=='heal_aura':
+                for target in self.arena.actors.values():
+                    if target.alive and target.camp==self.camp and math.dist(self.position_at(now),target.position_at(now))<=300:
+                        packets.extend(target.restore_hp(cast['power']*D('.7'),now))
+                        packets.extend(self._buff(304312,now,target.id))
             if now==cast['end']:
                 self.aura = None
                 self.cooldowns[2] = now+self.skill_cooldown(25000, 2)
@@ -147,7 +150,7 @@ class ChopperActions(TankActions):
             if slot==10:
                 self.r_count -= 1
                 if not self.r_next_charge:
-                    self.r_next_charge = now+self.skill_cooldown(8000)
+                    self.r_next_charge = now+self.skill_cooldown(8000, recharge_slot=10)
             return self.shoot(SLOTS[slot],start,dest,now,power*(D('2.26') if slot==10 else 1),
                               school='energy',basic=slot==0)+[self._cooldown(slot)]
         if slot==1:
@@ -155,10 +158,14 @@ class ChopperActions(TankActions):
             packets.extend(target.restore_hp(power*D('2.6'),now))
             packets.extend(self._buff(304202,now,target.id))
         else:
-            self.aura = dict(generation=self.generation,end=now+6000,power=power)
+            duration = self._phase_duration('aura',6000)
+            self.aura = dict(generation=self.generation,end=now+duration,power=power)
+            self.cooldowns[2] = self.aura['end']
             packets = [scene(skills=(self._skill_event(304301,start,start,self.id),))]
             for template in (304301,304302,304303,304304):
-                packets.extend(self._buff(template,now))
-            for offset in range(500,6001,500):
+                packets.extend(self._buff(template,now,duration=duration))
+            for offset in range(500,duration+1,500):
                 self._queue(now+offset,'heal_aura',self.aura)
+            if duration%500:
+                self._queue(self.aura['end'],'heal_aura_end',self.aura)
         return packets+[self._cooldown(slot)]

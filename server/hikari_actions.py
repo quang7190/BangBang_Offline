@@ -81,7 +81,7 @@ class HikariActions(TankActions):
             packets.extend(self.interrupt(now))
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count = min(2,self.e_count+1)
-            self.e_next_charge = self.e_next_charge+self.skill_cooldown(6000) if self.e_count<2 else 0
+            self.e_next_charge = self.e_next_charge+self.skill_cooldown(6000, recharge_slot=1) if self.e_count<2 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -229,7 +229,7 @@ class HikariActions(TankActions):
             if slot==1:
                 self.e_count -= 1
                 if not self.e_next_charge:
-                    self.e_next_charge = now+self.skill_cooldown(6000)
+                    self.e_next_charge = now+self.skill_cooldown(6000, recharge_slot=1)
             packets.extend(self.shoot(SLOTS[slot],start,dest,now,power,school='energy',basic=slot==0,
                                       power=power,through_walls=slot==1))
         elif slot==10:

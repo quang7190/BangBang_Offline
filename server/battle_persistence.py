@@ -14,6 +14,7 @@ from combat_math import Shield, quantize
 from pve_catalog import MAPS as PVE_MAPS
 from combat_protocol import scene, move_event
 from battle_participants import human, private
+from combat_balance import CastArgs
 from cpp_backend import encode_checkpoint_graph
 
 VERSION = 1
@@ -125,6 +126,7 @@ def decode(text):
 
 def dump_arena(arena, now=None):
     events = []
+    cast_origins = {}
     for due,order,callback,args in arena.pending:
         owner = 0 if callback.__self__ is arena else callback.__self__.id
         if '_session' in vars(callback.__self__):
@@ -132,6 +134,9 @@ def dump_arena(arena, now=None):
         name = callback.__name__
         if (owner==0 and name not in ('_bot_attack','_pk_tick','_map_tick')) or (owner!=0 and name not in ('_event','on_spawn')):
             raise ValueError(f'Unregistered persistent battle event: {name}')
+        if isinstance(args, CastArgs):
+            cast_origins[order] = args.origin
+            args = tuple(args)
         events.append((due,order,owner,name,args))
     actors = {}
     for ident,actor in arena.actors.items():
@@ -140,7 +145,7 @@ def dump_arena(arena, now=None):
                         and (k=='info' or k not in defaults or v!=defaults[k])}
     return encode(dict(version=VERSION,at=arena.clock() if now is None else now,
                        serial=arena.serial,event_serial=arena.event_serial,
-                       actors=actors,
+                       actors=actors,balance=arena.balance,cast_origins=cast_origins,
                        buffs=arena.active_buffs,objects=arena.objects,events=events,
                        pk=arena.pk,bot_brains=arena.bot_brains,bot_attacks=arena.bot_attacks,rng=arena.rng.getstate()))
 
@@ -150,7 +155,8 @@ def restore_arena(state, text, clock=None):
     data = decode(text)
     if data['version']!=VERSION:
         raise ValueError('Unsupported battle checkpoint version; checkpoint kept unchanged')
-    arena = BattleArena(state,clock=clock)
+    # Legacy checkpoints were created before balance overrides existed.
+    arena = BattleArena(state,clock=clock,balance=data.get('balance', {}))
     now = arena.clock()
     delta = now-data['at']
     def shift(value):
@@ -250,6 +256,7 @@ def restore_arena(state, text, clock=None):
     arena.serial,arena.event_serial = data['serial'],data['event_serial']
     arena.rng.setstate(data['rng'])
     arena.pending = []
+    cast_origins = data.get('cast_origins', {})
     for due,order,owner,name,args in data['events']:
         if (owner==0 and name not in ('_bot_attack','_pk_tick','_map_tick')) or (owner!=0 and name not in ('_event','on_spawn')):
             raise ValueError('Unknown checkpoint callback')
@@ -264,6 +271,8 @@ def restore_arena(state, text, clock=None):
             positions = EVENT_DATA_TIMES[kind]
             args = (kind,tuple(shift(value) if index in positions and isinstance(value,int) else value
                                for index,value in enumerate(values)))
+        if order in cast_origins:
+            args = CastArgs(args, cast_origins[order])
         arena.pending.append((due+delta,order,getattr(target,name),args))
     heapq.heapify(arena.pending)
     # VERSION 1 could save expired/consumed Sima orbs without a cleanup event.

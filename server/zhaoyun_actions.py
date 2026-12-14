@@ -99,7 +99,7 @@ class ZhaoYunActions(TankActions):
         for slot,prefix in ((1,'e'),(10,'r')):
             count,next_charge=getattr(self,prefix+'_count'),getattr(self,prefix+'_next_charge')
             while next_charge and next_charge<=now:
-                count=min(2,count+1);next_charge=next_charge+self.skill_cooldown(8000) if count<2 else 0
+                count=min(2,count+1);next_charge=next_charge+self.skill_cooldown(8000, recharge_slot=slot) if count<2 else 0
                 setattr(self,prefix+'_count',count);setattr(self,prefix+'_next_charge',next_charge)
                 packets.append(self._cooldown(slot))
         if self.ready and self.skill_sealed(2,now):
@@ -237,7 +237,7 @@ class ZhaoYunActions(TankActions):
             prefix='e' if slot==1 else 'r'
             setattr(self,prefix+'_count',getattr(self,prefix+'_count')-1)
             if not getattr(self,prefix+'_next_charge'):
-                setattr(self,prefix+'_next_charge',now+self.skill_cooldown(8000))
+                setattr(self,prefix+'_next_charge',now+self.skill_cooldown(8000, recharge_slot=slot))
         packets=[self._cooldown(slot)]
         if slot==0:
             return packets+self.shoot(342100,start,dest,now,power,school='physical',basic=True)

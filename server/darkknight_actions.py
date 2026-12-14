@@ -12,6 +12,8 @@ SLOTS = {0:305100, 1:305201, 2:305301, 10:305401}
 
 
 class DarkKnightActions(TankActions):
+    balance_phases = {2: ('dash',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.channel = None
@@ -177,9 +179,10 @@ class DarkKnightActions(TankActions):
             end = aimed(start,(2*start[0]-dest[0],2*start[1]-dest[1]),192,fixed=True)
             origin,stopped = prepare_displacement(self,now,interrupt=False)
             origin = origin if stopped else start
-            duration = self._set_motion(origin,end,960,now,4)
+            speed = self._dash_speed(960)
+            duration = self._set_motion(origin,end,speed,now,4)
             self.forced_until = now+duration
             packets.extend(stopped)
-            packets.append(scene(moves=(self._move_event(self.motion[1],960,4),)))
+            packets.append(scene(moves=(self._move_event(self.motion[1],speed,4),)))
         if slot!=0:packets.append(scene(skills=(self._skill_event(SLOTS[slot],start,dest),)))
         return packets+[self._cooldown(slot)]

@@ -13,6 +13,8 @@ VANISH = tuple(range(309201,309211))
 
 
 class PegasusActions(TankActions):
+    balance_phases = {2: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.vanish = self.ready = self.combat = None
@@ -128,7 +130,7 @@ class PegasusActions(TankActions):
         packets = self.interrupt(now) if self.ready and self.skill_sealed(2,now) else []
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count = min(2,self.r_count+1)
-            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000) if self.r_count<2 else 0
+            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         # Only ongoing pellets need a retained blocked-attack identity.
         live = {args[1][0].get('attack_key') for _,_,callback,args in self.arena.pending
@@ -238,11 +240,11 @@ class PegasusActions(TankActions):
         elif slot==10:
             self.r_count -= 1
             if not self.r_next_charge:
-                self.r_next_charge = now+self.skill_cooldown(6000)
+                self.r_next_charge = now+self.skill_cooldown(6000, recharge_slot=10)
             packets.extend(self.shoot(309401,start,dest,now,power*D('2.26'),school='energy',through_walls=True))
         else:
             _,stopped = prepare_displacement(self,now,interrupt=False)
             self.ready = dict(slot=2,dest=dest,power=power,generation=self.generation,counts={},attack_id=self._new_id(2))
-            self._queue(now+150,'pegasus_meteors',self.ready)
+            self._queue(now+self._phase_duration('windup',150),'pegasus_meteors',self.ready)
             packets.append(scene(skills=(self._skill_event(309301,start,dest,ready=1),)))
         return packets+[self._cooldown(slot)]+self.sync_speed(now)+stopped

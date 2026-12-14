@@ -12,6 +12,8 @@ MARKS = (321121,321122,321123,321124)
 
 
 class PikachuActions(TankActions):
+    balance_phases = {1: ('windup', 'dash', 'aura'), 2: ('aura',), 10: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.r_count, self.r_next_charge = 2, 0
@@ -26,7 +28,7 @@ class PikachuActions(TankActions):
         if self.r_next_charge and now>=self.r_next_charge:
             while self.r_count<2 and now>=self.r_next_charge:
                 self.r_count += 1
-                self.r_next_charge += self.skill_cooldown(6000)
+                self.r_next_charge += self.skill_cooldown(6000, recharge_slot=10)
             if self.r_count==2:
                 self.r_next_charge = 0
             packets.append(self._cooldown(10))
@@ -85,14 +87,15 @@ class PikachuActions(TankActions):
             end = point_at(start,cast['dest'],360/distance)
             # DASH3 is a timed forced move for both self and remote clients.
             # Keep the stored kind identical so a resumed E is also a dash.
-            duration = self._set_motion(start,end,720,now,kind=3)
+            speed = self._dash_speed(720)
+            duration = self._set_motion(start,end,speed,now,kind=3)
             end = self.motion[1]
             self.forced_until = now+duration
-            self.contact = dict(power=cast['power'],previous=now,end=now+4000,hits=set())
+            self.contact = dict(power=cast['power'],previous=now,end=now+self._phase_duration('aura',4000),hits=set())
             self._queue(now+20,'electric_contact',self.contact)
-            packets = [scene(moves=(self._move_event(end,720,3),),skills=(self._skill_event(321201,start,end),))]
+            packets = [scene(moves=(self._move_event(end,speed,3),),skills=(self._skill_event(321201,start,end),))]
             for template in (321202,321203,321204,321205,321221):
-                packets.extend(self._buff(template,now))
+                packets.extend(self._aura_buff(template,now))
             return packets
         if kind=='electric_contact':
             contact, = data
@@ -119,9 +122,12 @@ class PikachuActions(TankActions):
             else:
                 self.contact = None
             return packets
-        if kind=='electric_discharge':
+        if kind in ('electric_discharge','electric_discharge_end'):
             cast, = data
             if self.discharge is not cast or not self.alive:
+                return []
+            if kind=='electric_discharge_end':
+                self.discharge = None
                 return []
             packets = []
             for target in list(self.arena.actors.values()):
@@ -129,10 +135,12 @@ class PikachuActions(TankActions):
                     packets.extend(self.damage(cast['power']*D('.75'),now,target=target,school='energy',
                                                lifesteal=D('.3'),periodic=True)[0])
                     packets.extend(self._mark(target,1,now,periodic=True))
-            if now<cast['end']:
+            if now==cast['end']:
+                self.discharge = None
+            elif now+500<=cast['end']:
                 self._queue(now+500,kind,cast)
             else:
-                self.discharge = None
+                self._queue(cast['end'],'electric_discharge_end',cast)
             return packets
         return super()._event(now,kind,data)
 
@@ -182,14 +190,15 @@ class PikachuActions(TankActions):
             if slot==10:
                 self.r_count -= 1
                 if not self.r_next_charge:
-                    self.r_next_charge = now+self.skill_cooldown(6000)
+                    self.r_next_charge = now+self.skill_cooldown(6000, recharge_slot=10)
             self.ready = dict(slot=slot,dest=dest,power=power,generation=self.generation)
-            self._queue(now+150,'electric_ready',self.ready)
+            self._queue(now+self._phase_duration('windup',150),'electric_ready',self.ready)
             packets = [scene(skills=(self._skill_event(SLOTS[slot],start,dest,ready=1),))]
         else:
-            self.discharge = dict(power=power,end=now+5000)
+            duration = self._phase_duration('aura',5000)
+            self.discharge = dict(power=power,end=now+duration)
             self._queue(now+500,'electric_discharge',self.discharge)
             packets = [scene(skills=(self._skill_event(321301,start,start,self.id),))]
             for template in (321301,321302,321303,321304):
-                packets.extend(self._buff(template,now,duration=5000))
+                packets.extend(self._buff(template,now,duration=duration))
         return packets+[self._cooldown(slot)]

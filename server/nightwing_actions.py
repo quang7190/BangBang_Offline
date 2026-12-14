@@ -75,7 +75,7 @@ class NightWingActions(TankActions):
         packets=[]
         while self.r_next_charge and now>=self.r_next_charge:
             self.r_count=min(2,self.r_count+1)
-            self.r_next_charge=self.r_next_charge+self.skill_cooldown(8000) if self.r_count<2 else 0
+            self.r_next_charge=self.r_next_charge+self.skill_cooldown(8000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         return packets+super().update(now)
 
@@ -263,7 +263,7 @@ class NightWingActions(TankActions):
             body,stopped=prepare_displacement(self,now,interrupt=False)
             if slot==10:
                 self.r_count-=1
-                if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(8000)
+                if not self.r_next_charge:self.r_next_charge=now+self.skill_cooldown(8000, recharge_slot=10)
                 packets.extend(self._buff(390421,now))
             self.position,self.motion=body if stopped else start,None
             self.ready=dict(slot=slot,skill=SLOTS[slot],dest=dest,power=power,origin=start,generation=self.generation,

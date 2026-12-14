@@ -1,5 +1,7 @@
 // Local-only management UI. All validation, ownership, prices, grants and
 // idempotency are authoritative on the server; a send creates mail, not items.
+import { setupBalance } from './balance.js?v=1';
+
 const $=id=>document.getElementById(id);
 const count=value=>Number(value).toLocaleString('vi-VN');
 const node=(tag,text,className)=>{const result=document.createElement(tag);if(text!=null)result.textContent=text;if(className)result.className=className;return result;};
@@ -12,6 +14,7 @@ const keyFor=row=>`${row.kind}:${row.id}`;
 const id=()=>globalThis.crypto?.randomUUID?.()||`${Date.now().toString(16)}-${Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-')}`;
 const locked=()=>state.sending||state.previewing||!!state.intent||state.storageFault;
 const message=(text,error=false,target='global-message')=>{const box=$(target);box.textContent=text||'';box.classList.toggle('is-error',error);};
+const setBalanceAuthenticated = setupBalance(api);
 class ApiError extends Error{constructor(message,status=0,code='network',reply=null){super(message);this.status=status;this.code=code;this.notCreated=reply?.not_created===true;this.requestId=reply?.request_id;}}
 
 async function api(path,{method='GET',body,timeout=15000}={}){
@@ -36,6 +39,7 @@ function setAuthenticated(value){
   state.authenticated=value;state.generation++;$('workspace').hidden=!value;$('unlock-panel').hidden=value;$('logout').hidden=!value;
   $('session-status').textContent=value?'Cục bộ · Đã mở khóa':'Cục bộ · Đã khóa';$('session-status').classList.toggle('is-ready',value);
   globalThis.bbAdminAccounts?.setAuthenticated(value);
+  setBalanceAuthenticated(value);
   if(value)void refreshLogging();else{$('logging-toggle').disabled=true;loggingEnabled=null;}
 }
 let loggingEnabled=null,loggingBusy=false;

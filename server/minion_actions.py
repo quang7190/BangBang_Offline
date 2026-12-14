@@ -51,7 +51,7 @@ class MinionActions(TankActions):
             packets.extend(self.interrupt(now))
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count=min(2,self.e_count+1)
-            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000) if self.e_count<2 else 0
+            self.e_next_charge=self.e_next_charge+self.skill_cooldown(6000, recharge_slot=1) if self.e_count<2 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -163,7 +163,7 @@ class MinionActions(TankActions):
         packets.append(scene(skills=(self._skill_event(SLOTS[slot],start,dest),)))
         if slot==1:
             self.e_count-=1
-            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000)
+            if not self.e_next_charge:self.e_next_charge=now+self.skill_cooldown(6000, recharge_slot=1)
             packets.extend(self._resource(-30))
             stats=dict(self.stats)
             for key in ('iAttack','iEgAtk','iArmor','iEgArmor','iCentesis','iEgCtsis'):stats[key]=str(self.combat_stat(key,now))

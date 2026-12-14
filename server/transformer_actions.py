@@ -12,6 +12,8 @@ SLOTS = {0:324100,1:324201,2:324301,10:324401}
 
 
 class TransformerActions(TankActions):
+    balance_phases = {1: ('windup',), 2: ('windup',), 10: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.ready = None
@@ -41,7 +43,7 @@ class TransformerActions(TankActions):
         packets = self.interrupt(now) if self.ready and self.skill_sealed(self.ready['slot'],now) else []
         while self.r_next_charge and self.r_next_charge<=now:
             self.r_count = min(2,self.r_count+1)
-            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000) if self.r_count<2 else 0
+            self.r_next_charge = self.r_next_charge+self.skill_cooldown(6000, recharge_slot=10) if self.r_count<2 else 0
             packets.append(self._cooldown(10))
         return packets+super().update(now)
 
@@ -156,10 +158,10 @@ class TransformerActions(TankActions):
         if slot==10:
             self.r_count -= 1
             if not self.r_next_charge:
-                self.r_next_charge = now+self.skill_cooldown(6000)
+                self.r_next_charge = now+self.skill_cooldown(6000, recharge_slot=10)
         body,stopped = prepare_displacement(self,now,interrupt=False)
         self.position,self.motion = body if stopped else start,None
         self.ready = dict(slot=slot,dest=dest,power=power,generation=self.generation)
-        self._queue(now+100,'transformer_ready',self.ready)
+        self._queue(now+self._phase_duration('windup',100),'transformer_ready',self.ready)
         # Shared sync_speed installs the native lock and stops the old tween.
         return [self._cooldown(slot),scene(skills=(self._skill_event(SLOTS[slot],start,dest,ready=1),))]+self.sync_speed(now)+stopped

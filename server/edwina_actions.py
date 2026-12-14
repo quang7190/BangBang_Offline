@@ -10,6 +10,8 @@ SLOTS={0:341100,1:341201,2:341301,10:341401}
 
 
 class EdwinaActions(TankActions):
+    balance_phases = {10: ('dash',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.channel=self.ready=self.combat=None
@@ -170,7 +172,8 @@ class EdwinaActions(TankActions):
             endpoint=aimed(start,dest,336,fixed=True)
             origin,stopped=prepare_displacement(self,now,interrupt=False)
             origin=origin if stopped else start
-            duration=self._set_motion(origin,endpoint,600,now,kind=3)
+            speed = self._dash_speed(600)
+            duration=self._set_motion(origin,endpoint,speed,now,kind=3)
             self.forced_until=now+duration
             version=self.buff_versions.get(341401,0)+1
             for offset in range(500,2501,500):
@@ -178,7 +181,7 @@ class EdwinaActions(TankActions):
             for t in (341401,341402,341403,341404):
                 packets.extend(self._buff(t,now))
             packets.extend(stopped)
-            return packets+[scene(moves=(self._move_event(self.motion[1],600,3),))]
+            return packets+[scene(moves=(self._move_event(self.motion[1],speed,3),))]
         origin,stopped=prepare_displacement(self,now,interrupt=False)
         self.position,self.motion=origin if stopped else start,None
         self.ready=dict(slot=2,start=start,dest=aimed(start,dest,600,fixed=True),power=power,generation=self.generation)

@@ -45,7 +45,7 @@ class DiaoChanActions(TankActions):
         packets = self.interrupt(now) if self.ready and self.skill_sealed(self.ready['slot'],now) else []
         while self.space_next_charge and self.space_next_charge<=now:
             self.space_count = min(3,self.space_count+1)
-            self.space_next_charge = self.space_next_charge+self.skill_cooldown(8000) if self.space_count<3 else 0
+            self.space_next_charge = self.space_next_charge+self.skill_cooldown(8000, recharge_slot=2) if self.space_count<3 else 0
             packets.append(self._cooldown(2))
         return packets+super().update(now)
 
@@ -253,6 +253,6 @@ class DiaoChanActions(TankActions):
         if slot==2:
             self.space_count -= 1
             if not self.space_next_charge:
-                self.space_next_charge = now+self.skill_cooldown(8000)
+                self.space_next_charge = now+self.skill_cooldown(8000, recharge_slot=2)
             packets.extend(self._buff(348321,now))
         return packets+[self._cooldown(slot),scene(skills=(self._skill_event(SLOTS[slot],start,dest,ready=1),))]+self.sync_speed(now)+stopped

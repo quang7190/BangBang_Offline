@@ -13,6 +13,8 @@ FORM_BUFFS=(356303,356305,356306,356307,356308,356309,356310,356311,356324,35632
 
 
 class NezhaActions(TankActions):
+    balance_phases = {1: ('dash',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.ready=self.form=self.e_follow=None;self.passive_ready_at=0
@@ -238,9 +240,10 @@ class NezhaActions(TankActions):
                 packets.extend(self.shoot(skill,start,aim,now,power,school='physical',basic=True))
         elif follow:
             packets.extend(self._end_follow(now)+self._protection(now))
-            duration=self._set_motion(start,aimed(start,dest,240,fixed=True),720,now,3)
+            speed = self._dash_speed(720)
+            duration=self._set_motion(start,aimed(start,dest,240,fixed=True),speed,now,3)
             self.forced_until=now+duration
-            packets.append(scene(skills=(self._skill_event(356211,start,self.motion[1]),),moves=(self._move_event(self.motion[1],720,3),)))
+            packets.append(scene(skills=(self._skill_event(356211,start,self.motion[1]),),moves=(self._move_event(self.motion[1],speed,3),)))
         elif slot==1:
             self.cooldowns[1]=now+self.skill_cooldown(8000, 1);self.e_follow=dict(end=now+3000)
             packets.extend(self._protection(now)+self._buff(356205,now))

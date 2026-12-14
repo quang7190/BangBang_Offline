@@ -14,6 +14,8 @@ FORM = (326301,326304,326305,326306,326307,326308,326309,326310,326316,326321,32
 
 
 class SonTinhActions(TankActions):
+    balance_phases = {2: ('windup',)}
+
     def __init__(self, *args):
         super().__init__(*args)
         self.ready = self.form = None
@@ -269,7 +271,7 @@ class SonTinhActions(TankActions):
             body,stopped=prepare_displacement(self,now,interrupt=False)
             self.ready = dict(slot=2,dest=dest,power=power,generation=self.generation)
             self.position,self.motion = body if stopped else start,None
-            self._queue(now+100,'son_ready',self.ready)
+            self._queue(now+self._phase_duration('windup',100),'son_ready',self.ready)
             return [scene(skills=(self._skill_event(326301,start,dest,ready=1),))]+self.sync_speed(now)+stopped
         self.cooldowns[10] = now+self.skill_cooldown(10000, 10)
         ident,packet = self.add_object(326401,dest)

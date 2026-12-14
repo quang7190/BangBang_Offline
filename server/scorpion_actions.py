@@ -43,7 +43,7 @@ class ScorpionActions(TankActions):
         if self.space_next_charge and now>=self.space_next_charge:
             while self.space_count<2 and now>=self.space_next_charge:
                 self.space_count += 1
-                self.space_next_charge += self.skill_cooldown(15000)
+                self.space_next_charge += self.skill_cooldown(15000, recharge_slot=2)
             if self.space_count==2:
                 self.space_next_charge = 0
             packets.append(self._cooldown(2))
@@ -198,7 +198,7 @@ class ScorpionActions(TankActions):
             packets.extend(self._event(now,'scorpion_spray',(cast,0)))
         else:
             if self.space_count==2:
-                self.space_next_charge = now+self.skill_cooldown(15000)
+                self.space_next_charge = now+self.skill_cooldown(15000, recharge_slot=2)
             self.space_count -= 1
             targets = [a for a in self.arena.actors.values() if a.alive and a.camp!=self.camp
                        and not a.is_untargetable() and math.dist(start,a.position_at(now))<=600]

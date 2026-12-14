@@ -12,6 +12,8 @@ SLOTS = {0:333100,1:333201,2:333301,10:333401}
 
 
 class MedusaActions(TankActions):
+    balance_phases = {10: ('windup',)}
+
     def __init__(self,*args):
         super().__init__(*args)
         self.ready = self.channel = None
@@ -70,7 +72,7 @@ class MedusaActions(TankActions):
                 packets.extend(self._end_channel(now))
         while self.e_next_charge and self.e_next_charge<=now:
             self.e_count = min(2,self.e_count+1)
-            self.e_next_charge = self.e_next_charge+self.skill_cooldown(8000) if self.e_count<2 else 0
+            self.e_next_charge = self.e_next_charge+self.skill_cooldown(8000, recharge_slot=1) if self.e_count<2 else 0
             packets.append(self._cooldown(1))
         return packets+super().update(now)
 
@@ -239,7 +241,7 @@ class MedusaActions(TankActions):
         if slot==1:
             self.e_count -= 1
             if not self.e_next_charge:
-                self.e_next_charge = now+self.skill_cooldown(8000)
+                self.e_next_charge = now+self.skill_cooldown(8000, recharge_slot=1)
             cast = dict(hits=set(),power=power,generation=self.generation)
             return self.shoot(333201,start,target.position_at(now),now,power*D('1.51'),school='energy',
                               target=target,through_walls=True,context=cast)+[self._cooldown(1)]
@@ -253,5 +255,5 @@ class MedusaActions(TankActions):
         origin,stopped = prepare_displacement(self,now,interrupt=False)
         self.position,self.motion = origin if stopped else start,None
         self.ready = dict(slot=10,dest=dest,power=power,generation=self.generation)
-        self._queue(now+500,'medusa_gaze',self.ready)
+        self._queue(now+self._phase_duration('windup',500),'medusa_gaze',self.ready)
         return [self._cooldown(10),scene(skills=(self._skill_event(333401,start,dest,ready=1),))]+self.sync_speed(now)+stopped

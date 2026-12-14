@@ -234,10 +234,10 @@ class PeaActions(TankActions):
             return self._detonate_bomb(bomb,carrier,now)
         return super()._event(now,kind,data)
 
-    def handle(self, message, payload):
-        packets = super().handle(message,payload)
-        now = self.clock()
-        if message==501 and self.motion and self.motion[2]==now and self.motion[0]!=self.motion[1]:
+    def _walk_step(self, start, direction, speed, now):
+        previous = self.motion
+        packets = super()._walk_step(start, direction, speed, now)
+        if self.motion is not previous and self.motion and self.motion[0] != self.motion[1]:
             packets.extend(self._activity(now))
         return packets
 
